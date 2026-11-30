@@ -1,46 +1,18 @@
 import { createHash, randomBytes, randomUUID, scrypt, timingSafeEqual } from "node:crypto";
-import { mkdirSync } from "node:fs";
-import { dirname, resolve } from "node:path";
-import { DatabaseSync } from "node:sqlite";
 import { promisify } from "node:util";
 import { cookies } from "next/headers";
 import { isProvider, type ProviderId } from "@/app/connect/providers";
 import { channels, type Channel } from "@/app/workspace-data";
+import { getDb, resetDbForTesting } from "./db";
+
+export { getDb, resetDbForTesting };
 
 const deriveKey = promisify(scrypt);
 const sessionCookie = "life-inbox-session";
 const sessionSeconds = 7 * 24 * 60 * 60;
-let database: DatabaseSync | undefined;
 
 function db() {
-  if (database) return database;
-  const path = resolve(/* turbopackIgnore: true */ process.env.LIFE_INBOX_DB ?? ".data/life-inbox.sqlite");
-  mkdirSync(dirname(path), { recursive: true });
-  const connection = new DatabaseSync(path);
-  connection.exec(`
-    PRAGMA busy_timeout = 5000;
-    PRAGMA foreign_keys = ON;
-    CREATE TABLE IF NOT EXISTS users (
-      id TEXT PRIMARY KEY, name TEXT NOT NULL, email TEXT NOT NULL UNIQUE,
-      salt TEXT NOT NULL, password_hash TEXT NOT NULL, channels TEXT
-    );
-    CREATE TABLE IF NOT EXISTS sessions (
-      token_hash TEXT PRIMARY KEY, user_id TEXT NOT NULL REFERENCES users(id), expires_at INTEGER NOT NULL
-    );
-    CREATE TABLE IF NOT EXISTS provider_attempts (
-      state_hash TEXT PRIMARY KEY, session_hash TEXT NOT NULL REFERENCES sessions(token_hash) ON DELETE CASCADE,
-      provider TEXT NOT NULL, verifier TEXT NOT NULL, expires_at INTEGER NOT NULL
-    );
-    CREATE TABLE IF NOT EXISTS provider_connections (
-      user_id TEXT NOT NULL REFERENCES users(id), provider TEXT NOT NULL, grant TEXT NOT NULL,
-      PRIMARY KEY (user_id, provider)
-    );
-    CREATE TABLE IF NOT EXISTS login_attempts (
-      email TEXT PRIMARY KEY, count INTEGER NOT NULL, reset_at INTEGER NOT NULL
-    );
-  `);
-  database = connection;
-  return connection;
+  return getDb();
 }
 
 function digest(token: string) {
@@ -143,9 +115,15 @@ export function saveProviderConnection(userId: string, id: ProviderId, grant: st
   `).run(userId, id, grant);
 }
 
-export function getProviderConnections(userId: string) {
-  return db().prepare("SELECT provider FROM provider_connections WHERE user_id = ?").all(userId)
-    .map((row) => String(row.provider)).filter(isProvider);
+export function getProviderConnections(userId: string): ProviderId[] {
+  const legacy = db().prepare("SELECT provider FROM provider_connections WHERE user_id = ?").all(userId)
+    .map((row) => String(row.provider));
+  const modern = db().prepare("SELECT channel FROM connected_accounts WHERE user_id = ?").all(userId)
+    .map((row) => {
+      const ch = String(row.channel);
+      return ch === "jira" || ch === "confluence" ? "atlassian" : ch;
+    });
+  return Array.from(new Set([...legacy, ...modern])).filter(isProvider);
 }
 
 export function getProviderGrant(userId: string, provider: ProviderId) {

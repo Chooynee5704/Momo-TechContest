@@ -1,40 +1,104 @@
-import { ArrowRight, Check, ChevronRight, LogOut } from "lucide-react";
+import { AlertTriangle, ArrowRight, Check, ChevronRight, LogOut } from "lucide-react";
 import { logOut, openWorkspace, startProvider } from "../account-actions";
-import { Platform } from "../platform";
-import { channels } from "../workspace-data";
-import { providerIds, providers, type ProviderId } from "./providers";
+import { AppIcon } from "../app-icon";
+import { PROVIDER_GROUPS, providerIds, providers, type ProviderId } from "./providers";
 
-export function ConnectForm({ connected, hasDemoSelection, outcome }: {
+export function ConnectForm({
+  connected,
+  reconnectNeeded = [],
+  hasDemoSelection,
+  outcome,
+}: {
   connected: ProviderId[];
+  reconnectNeeded?: ProviderId[];
   hasDemoSelection: boolean;
-  outcome?: "connected" | "cancelled" | "error";
+  outcome?: "connected" | "cancelled" | "error" | "teams_personal_account";
 }) {
-  return <>
-    <div className="entry-heading">
-      <h1>Kết nối kênh</h1>
-      <p>Mở từng kênh để đăng nhập và cấp quyền trên trang của nền tảng.</p>
-    </div>
-    {outcome === "connected" && connected.length > 0 && <p className="connect-status" role="status"><Check size={16} /> Đã cấp quyền cho Life inbox.</p>}
-    {outcome === "cancelled" && <p className="connect-status" role="status">Bạn đã hủy cấp quyền. Bạn có thể thử lại bất cứ lúc nào.</p>}
-    {outcome === "error" && <p className="entry-error connect-status" role="alert">Kết nối chưa hoàn tất. Hãy mở lại kênh và thử cấp quyền.</p>}
-    <div className="connect-channels" aria-label="Kênh tin nhắn">
-      {providerIds.map((id) => {
-        const provider = providers[id];
-        const isConnected = connected.includes(id);
-        return <form action={startProvider.bind(null, id)} key={id}>
-          <button type="submit" className="connect-channel">
-            <Platform channel={provider.channel} />
-            <span className="connect-channel-text"><strong>{channels[provider.channel].label}</strong><small>{provider.details}</small></span>
-            {isConnected ? <span className="connect-connected"><Check size={14} /> Đã cấp quyền</span> : <ChevronRight className="connect-chevron" size={19} aria-hidden="true" />}
+  return (
+    <>
+      <div className="entry-heading">
+        <h1>Kết nối kênh</h1>
+        <p>Chọn từng kênh chính thức để cấp quyền chỉ đọc. Outlook và Teams tách riêng quyền để hỗ trợ cả tài khoản cá nhân.</p>
+      </div>
+      {outcome === "connected" && connected.length > 0 && (
+        <p className="connect-status" role="status">
+          <Check size={16} /> Đã cấp quyền cho Life inbox.
+        </p>
+      )}
+      {outcome === "cancelled" && (
+        <p className="connect-status" role="status">
+          Bạn đã hủy cấp quyền. Bạn có thể thử lại bất cứ lúc nào.
+        </p>
+      )}
+      {outcome === "teams_personal_account" && (
+        <p className="entry-error connect-status" role="alert">
+          <AlertTriangle size={16} /> Tài khoản Microsoft cá nhân không hỗ trợ Teams (Chat.Read). Hãy dùng tài khoản công ty/trường học cho Teams, hoặc kết nối Outlook cho email cá nhân.
+        </p>
+      )}
+      {outcome === "error" && (
+        <p className="entry-error connect-status" role="alert">
+          Kết nối chưa hoàn tất. Hãy mở lại kênh và thử cấp quyền.
+        </p>
+      )}
+
+      <div className="connect-groups">
+        {PROVIDER_GROUPS.map((group) => {
+          const items = providerIds.filter((id) => providers[id].group === group.id);
+          return (
+            <section key={group.id} className="connect-group" aria-label={group.title}>
+              <div className="connect-group-head">
+                <h2>{group.title}</h2>
+                <p>{group.subtitle}</p>
+              </div>
+              <div className="connect-channels">
+                {items.map((id) => {
+                  const provider = providers[id];
+                  const isConnected = connected.includes(id);
+                  const needsReconnect = reconnectNeeded.includes(id);
+                  return (
+                    <form action={startProvider.bind(null, id)} key={id}>
+                      <button type="submit" className="connect-channel">
+                        <span className="platform">
+                          <AppIcon app={{ id: provider.channels[0], name: provider.label, logo: provider.logo }} />
+                        </span>
+                        <span className="connect-channel-text">
+                          <strong>{provider.label}</strong>
+                          <small>{provider.details}</small>
+                        </span>
+                        {needsReconnect ? (
+                          <span className="connect-reconnect">
+                            <AlertTriangle size={14} /> Cần kết nối lại
+                          </span>
+                        ) : isConnected ? (
+                          <span className="connect-connected">
+                            <Check size={14} /> Đã kết nối
+                          </span>
+                        ) : (
+                          <ChevronRight className="connect-chevron" size={19} aria-hidden="true" />
+                        )}
+                      </button>
+                    </form>
+                  );
+                })}
+              </div>
+            </section>
+          );
+        })}
+      </div>
+
+      <form action={openWorkspace} className="connect-workspace">
+        <button type="submit" className="primary-button entry-submit">
+          {connected.length || hasDemoSelection ? "Vào hộp thư" : "Bỏ qua, xem hộp thư mẫu"}
+          <ArrowRight size={17} />
+        </button>
+      </form>
+      <div className="connect-footer">
+        <form action={logOut}>
+          <button className="text-button" type="submit">
+            <LogOut size={14} /> Đăng xuất
           </button>
-        </form>;
-      })}
-    </div>
-    <form action={openWorkspace} className="connect-workspace">
-      <button type="submit" className="primary-button entry-submit">{connected.length || hasDemoSelection ? "Vào hộp thư" : "Bỏ qua, xem hộp thư mẫu"}<ArrowRight size={17} /></button>
-    </form>
-    <div className="connect-footer">
-      <form action={logOut}><button className="text-button" type="submit"><LogOut size={14} /> Đăng xuất</button></form>
-    </div>
-  </>;
+        </form>
+      </div>
+    </>
+  );
 }

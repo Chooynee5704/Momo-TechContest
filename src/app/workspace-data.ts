@@ -10,6 +10,7 @@ export type Channel = keyof typeof channels;
 export type Message = {
   id: string;
   channel: Channel;
+  appId?: string;
   sender: string;
   context: string;
   time: string;

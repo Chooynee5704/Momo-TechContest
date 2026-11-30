@@ -1,6 +1,23 @@
+import type { MessageLayout, WorkItemMeta } from "@/lib/connectors/types";
+
 export type InboxApp = { id: string; name: string; logo?: string; account?: string };
 export type ChatTurn = { id: string; sender: string; text: string; time: string; outgoing?: boolean };
-export type InboxMessage = { id: string; appId: string; sender: string; context: string; time: string; title: string; body: string; summary: string; unread?: boolean; conversation?: ChatTurn[] };
+export type InboxMessage = {
+  id: string;
+  appId: string;
+  sender: string;
+  context: string;
+  time: string;
+  sentAt?: string;
+  title: string;
+  body: string;
+  summary: string;
+  unread?: boolean;
+  layout?: MessageLayout;
+  sourceUrl?: string;
+  meta?: WorkItemMeta;
+  conversation?: ChatTurn[];
+};
 export type InboxData = { apps: InboxApp[]; messages: InboxMessage[]; loading: boolean; error: string };
 
 // Development fixtures intentionally include apps outside the current OAuth registry.

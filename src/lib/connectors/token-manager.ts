@@ -1,0 +1,155 @@
+import { getDb } from "@/lib/db";
+import { providerConfig, type OAuthProviderId } from "@/lib/provider-oauth";
+import { decryptSecret, encryptSecret } from "./crypto";
+import { markAccountNeedsReconnect, updateAccountTokens, upsertConnectedAccount } from "./store";
+import type { ChannelId, ConnectedAccount } from "./types";
+
+export class ReconnectRequiredError extends Error {
+  constructor(message = "Phiên kết nối đã hết hạn. Vui lòng kết nối lại trong trang Kênh.") {
+    super(message);
+    this.name = "ReconnectRequiredError";
+  }
+}
+
+export function channelToOAuthProvider(channel: ChannelId): OAuthProviderId | null {
+  if (channel === "gmail") return "gmail";
+  if (channel === "outlook") return "outlook";
+  if (channel === "teams") return "teams";
+  if (channel === "slack") return "slack";
+  if (channel === "jira" || channel === "confluence") return "atlassian";
+  return null;
+}
+
+export function tokenAad(userId: string, channel: ChannelId, kind: "access" | "refresh" | "meta") {
+  return `${userId}:${channel}:${kind}`;
+}
+
+export function migrateLegacyGrantIfNeeded(userId: string, channel: "gmail" | "teams"): ConnectedAccount | null {
+  const row = getDb()
+    .prepare("SELECT grant FROM provider_connections WHERE user_id = ? AND provider = ?")
+    .get(userId, channel) as { grant?: string } | undefined;
+  const legacyEnc = typeof row?.grant === "string" ? row.grant : null;
+  if (!legacyEnc) return null;
+  try {
+    const raw = decryptSecret(legacyEnc, `${userId}:${channel}`);
+    const grant = JSON.parse(raw) as { access_token?: string; refresh_token?: string; expires_in?: number };
+    const expiresAt = typeof grant.expires_in === "number" ? Date.now() + grant.expires_in * 1000 : Date.now() + 60_000;
+    return upsertConnectedAccount({
+      userId,
+      channel,
+      accessTokenEnc: grant.access_token ? encryptSecret(grant.access_token, tokenAad(userId, channel, "access")) : null,
+      refreshTokenEnc: grant.refresh_token ? encryptSecret(grant.refresh_token, tokenAad(userId, channel, "refresh")) : null,
+      expiresAt,
+      needsReconnect: false,
+    });
+  } catch {
+    return null;
+  }
+}
+
+export async function ensureFreshAccessToken(
+  account: ConnectedAccount,
+  options?: { fetchImpl?: typeof fetch; nowMs?: number },
+): Promise<string> {
+  const now = options?.nowMs ?? Date.now();
+  const fetchFn = options?.fetchImpl ?? fetch;
+
+  // Non-expiring tokens (e.g. Slack standard user/bot tokens without rotation) can be reused directly
+  if (account.accessTokenEnc && account.expiresAt === null) {
+    return decryptSecret(account.accessTokenEnc, tokenAad(account.userId, account.channel, "access"));
+  }
+
+  // Rule: if access token has >= 60 seconds remaining, reuse it directly
+  if (account.accessTokenEnc && account.expiresAt && account.expiresAt - now >= 60_000) {
+    return decryptSecret(account.accessTokenEnc, tokenAad(account.userId, account.channel, "access"));
+  }
+
+  const oauthProvider = channelToOAuthProvider(account.channel);
+  if (!oauthProvider) {
+    if (!account.accessTokenEnc) throw new ReconnectRequiredError();
+    return decryptSecret(account.accessTokenEnc, tokenAad(account.userId, account.channel, "access"));
+  }
+
+  const config = providerConfig(oauthProvider);
+  if (!config) {
+    throw new Error(`Chưa cấu hình OAuth cho kênh ${account.channel}.`);
+  }
+
+  if (!account.refreshTokenEnc) {
+    markAccountNeedsReconnect(account.id, true);
+    throw new ReconnectRequiredError();
+  }
+
+  const refreshToken = decryptSecret(account.refreshTokenEnc, tokenAad(account.userId, account.channel, "refresh"));
+  let response: Response;
+  if (config.useJsonTokenBody) {
+    response = await fetchFn(config.token, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        grant_type: "refresh_token",
+        client_id: config.clientId,
+        client_secret: config.clientSecret,
+        refresh_token: refreshToken,
+      }),
+      cache: "no-store",
+      signal: AbortSignal.timeout(12000),
+    });
+  } else {
+    response = await fetchFn(config.token, {
+      method: "POST",
+      body: new URLSearchParams({
+        grant_type: "refresh_token",
+        client_id: config.clientId,
+        client_secret: config.clientSecret,
+        refresh_token: refreshToken,
+      }),
+      cache: "no-store",
+      signal: AbortSignal.timeout(12000),
+    });
+  }
+
+  if (!response.ok) {
+    markAccountNeedsReconnect(account.id, true);
+    throw new ReconnectRequiredError("Refresh token bị từ chối. Vui lòng kết nối lại kênh.");
+  }
+
+  const fresh = (await response.json()) as {
+    access_token?: string;
+    refresh_token?: string;
+    expires_in?: number;
+  };
+  if (typeof fresh.access_token !== "string" || !fresh.access_token) {
+    markAccountNeedsReconnect(account.id, true);
+    throw new ReconnectRequiredError();
+  }
+
+  const expiresAt = now + (typeof fresh.expires_in === "number" ? fresh.expires_in : 3600) * 1000;
+  const nextAccessEnc = encryptSecret(fresh.access_token, tokenAad(account.userId, account.channel, "access"));
+  // Rotating refresh token (e.g. Atlassian): overwrite immediately when returned
+  const nextRefreshEnc =
+    typeof fresh.refresh_token === "string" && fresh.refresh_token
+      ? encryptSecret(fresh.refresh_token, tokenAad(account.userId, account.channel, "refresh"))
+      : null;
+
+  updateAccountTokens(account.id, nextAccessEnc, nextRefreshEnc, expiresAt);
+
+  // If Atlassian shares credentials between Jira and Confluence, keep sibling in sync too
+  if (account.channel === "jira" || account.channel === "confluence") {
+    const siblingChannel: ChannelId = account.channel === "jira" ? "confluence" : "jira";
+    const { getConnectedAccount } = await import("./store");
+    const sibling = getConnectedAccount(account.userId, siblingChannel);
+    if (sibling) {
+      updateAccountTokens(
+        sibling.id,
+        encryptSecret(fresh.access_token, tokenAad(account.userId, siblingChannel, "access")),
+        typeof fresh.refresh_token === "string" && fresh.refresh_token
+          ? encryptSecret(fresh.refresh_token, tokenAad(account.userId, siblingChannel, "refresh"))
+          : null,
+        expiresAt,
+      );
+    }
+  }
+
+  return fresh.access_token;
+}

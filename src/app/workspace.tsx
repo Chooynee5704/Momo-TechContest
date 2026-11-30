@@ -1,18 +1,21 @@
 "use client";
 
 import {
-  ArrowDownRight, ArrowLeft, ArrowRight, ArrowUpRight, Bell,
+  AlertTriangle, ArrowDownRight, ArrowLeft, ArrowRight, ArrowUpRight, Bell,
   Check, ChevronRight, CircleCheck,
   Inbox, ChartNoAxesCombined, ListTodo, LogOut,
   Plug, Plus, Search, Sparkles, X,
 } from "lucide-react";
 import { useEffect, useRef, useState, useSyncExternalStore, type FormEvent, type ReactNode } from "react";
+import type { LiveWorkspacePayload } from "@/lib/connectors/sync";
+import type { ChannelId, JiraTaskSuggestion } from "@/lib/connectors/types";
 import { UnifiedInbox } from "./unified-inbox";
-import { mockInbox } from "./inbox-data";
+import { mockInbox, type InboxMessage } from "./inbox-data";
 import { MessageAnalytics } from "./message-analytics";
 import { BrandMark } from "./brand-mark";
 import { logOut, startProvider } from "./account-actions";
-import { providerIds, providers, type ProviderId } from "./connect/providers";
+import { PROVIDER_GROUPS, providerIds, providers, type ProviderId } from "./connect/providers";
+import { AppIcon } from "./app-icon";
 import { Platform } from "./platform";
 import { HeroVisual } from "./hero-visual";
 import { channels, initialTasks, type Channel, type Message, type Task } from "./workspace-data";
@@ -29,8 +32,8 @@ type Overlay =
   | { type: "message"; message: Message }
   | { type: "task"; task: Task };
 
-type DemoState = { version?: number; tasks: Task[]; completed: string[]; read: string[] };
-const emptyDemo: DemoState = { version: 2, tasks: initialTasks, completed: [], read: [] };
+type DemoState = { version?: number; tasks: Task[]; completed: string[]; read: string[]; excludedAi?: ChannelId[] };
+const emptyDemo: DemoState = { version: 2, tasks: initialTasks, completed: [], read: [], excludedAi: [] };
 const emptySnapshot = JSON.stringify(emptyDemo);
 const channelList = Object.keys(channels) as Channel[];
 const sourceId = (source: string) => source.toLowerCase() === "email" ? "gmail" : source.toLowerCase();
@@ -87,11 +90,34 @@ function Dialog({ title, close, children }: { title: string; close: () => void; 
   </dialog>;
 }
 
-export function Workspace({ accountId, accountName, selection, connectedProviders }: { accountId: string; accountName: string; selection: Channel[]; connectedProviders: ProviderId[] }) {
+export function Workspace({
+  accountId,
+  accountName,
+  selection,
+  connectedProviders,
+  initialLive,
+}: {
+  accountId: string;
+  accountName: string;
+  selection: Channel[];
+  connectedProviders: ProviderId[];
+  initialLive?: LiveWorkspacePayload;
+}) {
   const storageKey = "life-inbox-workspace-v1:" + accountId;
   const enabledChannels = selection.length ? selection : channelList;
-  const messages: Message[] = mockInbox.messages.map(({ appId, ...message }) => ({ ...message, channel: appId as Channel }));
-  const inboxData = mockInbox;
+  const hasConnectedAccounts = connectedProviders.length > 0 || (initialLive?.accounts.length ?? 0) > 0;
+  const [sourceMode, setSourceMode] = useState<"live" | "demo">(hasConnectedAccounts ? "live" : "demo");
+  const [livePayload, setLivePayload] = useState<LiveWorkspacePayload>(
+    initialLive ?? { inbox: { apps: [], messages: [], loading: false, error: "" }, jiraSuggestions: [], accounts: [] },
+  );
+  const [refreshing, setRefreshing] = useState(false);
+
+  const inboxData = sourceMode === "live" ? livePayload.inbox : mockInbox;
+  const messages: Message[] = inboxData.messages.map((message) => ({
+    ...message,
+    appId: message.appId,
+    channel: (Object.hasOwn(channels, message.appId) ? message.appId : message.appId === "gmail" || message.appId === "outlook" ? "Email" : message.appId === "zalo" ? "Zalo" : message.appId === "messenger" ? "Messenger" : "Teams") as Channel,
+  }));
   const firstName = accountName.split(/\s+/).at(-1);
   const initials = accountName.split(/\s+/).slice(-2).map((word) => word[0]).join("").toLocaleUpperCase("vi");
   const [view, setView] = useState<View>("inbox");
@@ -104,11 +130,42 @@ export function Workspace({ accountId, accountName, selection, connectedProvider
   let demo: DemoState;
   try { demo = JSON.parse(snapshot); } catch { demo = emptyDemo; }
   const { tasks: allTasks, completed, read } = demo;
-  const tasks = allTasks.filter((task) => task.from === "Cá nhân" || enabledChannels.some((channel) => sourceId(channel) === sourceId(task.from)) || inboxData.apps.some((app) => app.id === sourceId(task.from)));
+  const excludedAiChannels = demo.excludedAi ?? [];
+  const tasks = allTasks.filter((task) => task.from === "Cá nhân" || task.from === "Jira Cloud" || enabledChannels.some((channel) => sourceId(channel) === sourceId(task.from)) || inboxData.apps.some((app) => app.id === sourceId(task.from)));
   const openTasks = tasks.filter((task) => !completed.includes(task.id));
   const deadlineCount = openTasks.filter((task) => task.scheduleType === "deadline" && taskTime(task) !== null).length;
   const unread = messages.filter((message) => message.unread === true && !read.includes(message.id));
 
+  async function refreshLiveInbox() {
+    setRefreshing(true);
+    try {
+      const response = await fetch("/api/messages?sync=1", { cache: "no-store" });
+      if (!response.ok) throw new Error();
+      const payload = (await response.json()) as {
+        inbox?: LiveWorkspacePayload["inbox"];
+        accounts?: LiveWorkspacePayload["accounts"];
+        jiraSuggestions?: JiraTaskSuggestion[];
+      };
+      if (payload.inbox) {
+        setLivePayload({
+          inbox: payload.inbox,
+          accounts: payload.accounts ?? [],
+          jiraSuggestions: payload.jiraSuggestions ?? [],
+        });
+      }
+    } catch {
+      setNotice("Không thể đồng bộ lúc này. Bạn có thể chuyển sang dữ liệu mẫu.");
+    } finally {
+      setRefreshing(false);
+    }
+  }
+
+  useEffect(() => {
+    if (hasConnectedAccounts) {
+      void Promise.resolve().then(() => refreshLiveInbox());
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   useEffect(() => {
     const tick = () => setNow(Date.now());
@@ -140,6 +197,31 @@ export function Workspace({ accountId, accountName, selection, connectedProvider
     }
   }
 
+  function markRead(id: string) {
+    if (!read.includes(id)) save({ ...demo, read: [...read, id] });
+    if (sourceMode === "live") {
+      setLivePayload((prev) => ({
+        ...prev,
+        inbox: {
+          ...prev.inbox,
+          messages: prev.inbox.messages.map((m) => (m.id === id ? { ...m, unread: false } : m)),
+        },
+      }));
+      void fetch("/api/messages/read", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ messageId: id, isRead: true }),
+      }).catch(() => {});
+    }
+  }
+
+  function toggleAiChannel(channel: ChannelId) {
+    const next = excludedAiChannels.includes(channel)
+      ? excludedAiChannels.filter((c) => c !== channel)
+      : [...excludedAiChannels, channel];
+    save({ ...demo, excludedAi: next });
+  }
+
   function navigate(next: View) {
     setView(next);
     if (next === "tasks") setTaskFilter("open");
@@ -148,7 +230,7 @@ export function Workspace({ accountId, accountName, selection, connectedProvider
   }
 
   function openMessage(message: Message) {
-    if (!read.includes(message.id)) save({ ...demo, read: [...read, message.id] });
+    markRead(message.id);
     setOverlay({ type: "message", message });
   }
 
@@ -157,6 +239,42 @@ export function Workspace({ accountId, accountName, selection, connectedProvider
     if (!save({ ...demo, tasks: [...allTasks, task] })) return;
     setOverlay(null);
     setNotice("Đã thêm tác vụ vào danh sách.");
+  }
+
+  function confirmJiraSuggestion(suggestion: JiraTaskSuggestion) {
+    if (suggestion.action === "create") {
+      if (allTasks.some((t) => t.messageId === suggestion.messageId)) {
+        setNotice("Tác vụ cho issue Jira này đã tồn tại.");
+        return;
+      }
+      addTask(
+        suggestion.title,
+        "Jira Cloud",
+        `Issue ${suggestion.issueKey} (${suggestion.status})${suggestion.sourceUrl ? ` · ${suggestion.sourceUrl}` : ""}`,
+        suggestion.messageId,
+        suggestion.dueDate,
+        "deadline",
+      );
+    } else {
+      const target = allTasks.find((t) => t.messageId === suggestion.messageId);
+      if (target && !completed.includes(target.id)) {
+        toggleTask(target);
+      }
+    }
+  }
+
+  function createTaskFromWorkItem(message: InboxMessage) {
+    const dueIso = message.meta?.dueDate && /^\d{4}-\d{2}-\d{2}$/.test(message.meta.dueDate)
+      ? `${message.meta.dueDate}T17:00:00+07:00`
+      : undefined;
+    addTask(
+      message.title,
+      "Jira Cloud",
+      `${message.context}${message.sourceUrl ? ` · ${message.sourceUrl}` : ""}`,
+      message.id,
+      dueIso,
+      "deadline",
+    );
   }
 
   function toggleTask(task: Task) {
@@ -190,8 +308,15 @@ export function Workspace({ accountId, accountName, selection, connectedProvider
     </div>;
   }
 
+  const actionableJiraSuggestions = livePayload.jiraSuggestions.filter((s) => {
+    const existing = allTasks.find((t) => t.messageId === s.messageId);
+    if (s.action === "create") return !existing;
+    return Boolean(existing && !completed.includes(existing.id));
+  });
+
   const linkedTask = overlay?.type === "message" ? tasks.find((task) => task.messageId === overlay.message.id) : undefined;
   const activeLabel = navigation.find((item) => item.id === view)?.label;
+
   return <div className="app-shell">
     <a className="skip-link" href="#main-content">Chuyển đến nội dung</a>
     <aside className="sidebar">
@@ -227,23 +352,93 @@ export function Workspace({ accountId, accountName, selection, connectedProvider
               <button className="primary-button" onClick={() => setOverlay({ type: "brief" })}>Mở tóm tắt <ArrowUpRight size={16} /></button>
             </div>
           </section>
-          <UnifiedInbox storageKey={storageKey + ":ai-sessions"} data={inboxData} read={read} onRead={(id) => { if (!read.includes(id)) save({ ...demo, read: [...read, id] }); }} />
-
-        </> : view === "tasks" ? <TaskWorkspace tasks={tasks} completed={completed} now={now} filter={taskFilter} onFilter={setTaskFilter} onNew={() => setOverlay({ type: "new" })} onToggle={toggleTask} onApprove={approveTask} /> : <>
+          <UnifiedInbox
+            storageKey={storageKey + ":ai-sessions"}
+            data={inboxData}
+            read={read}
+            onRead={markRead}
+            sourceMode={sourceMode}
+            onToggleSourceMode={() => setSourceMode((m) => (m === "live" ? "demo" : "live"))}
+            onRefresh={refreshLiveInbox}
+            refreshing={refreshing}
+            excludedAiChannels={excludedAiChannels}
+            onToggleAiChannel={toggleAiChannel}
+            onCreateTaskFromMessage={createTaskFromWorkItem}
+          />
+        </> : view === "tasks" ? <>
+          {actionableJiraSuggestions.length > 0 && (
+            <section className="jira-suggestions-banner" aria-label="Gợi ý tác vụ từ Jira">
+              <div className="jira-suggestions-head">
+                <Sparkles size={16} />
+                <strong>Gợi ý từ Jira ({actionableJiraSuggestions.length})</strong>
+                <span>Xác nhận từng mục để thêm — đồng bộ một chiều, không ghi ngược về Jira.</span>
+              </div>
+              <ul>
+                {actionableJiraSuggestions.map((s) => (
+                  <li key={s.issueKey}>
+                    <div>
+                      <strong>{s.title}</strong>
+                      <small>Trạng thái: {s.status} · Hạn: {s.dueDate.slice(0, 10)}</small>
+                    </div>
+                    <button type="button" className="primary-button" onClick={() => confirmJiraSuggestion(s)}>
+                      {s.action === "create" ? "Xác nhận tạo Deadline" : "Đánh dấu hoàn thành"}
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            </section>
+          )}
+          <TaskWorkspace tasks={tasks} completed={completed} now={now} filter={taskFilter} onFilter={setTaskFilter} onNew={() => setOverlay({ type: "new" })} onToggle={toggleTask} onApprove={approveTask} />
+        </> : <>
           <button className="text-button back" onClick={() => navigate("inbox")}><ArrowLeft size={16} /> Hộp thư</button>
-          <div className="view-heading"><h1>{activeLabel}</h1>{view === "stats" && <p>Theo dõi tin nhắn và kết nối theo từng ứng dụng.</p>}</div>
-          {view === "sources" && <section className="panel sources-panel" aria-label="Các kênh tin nhắn">
-            {providerIds.map((id) => {
-              const { channel } = providers[id];
-              return <form action={startProvider.bind(null, id)} key={id}>
-                <button type="submit">
-                  <Platform channel={channel} />
-                  <span><strong>{channels[channel].label}</strong><small>{connectedProviders.includes(id) ? "Đăng nhập lại" : "Đăng nhập và kết nối"}</small></span>
-                  {connectedProviders.includes(id) ? <span className="source-connected"><Check size={15} />Đã kết nối</span> : <ArrowUpRight size={17} aria-hidden="true" />}
-                </button>
-              </form>;
-            })}
-          </section>}
+          <div className="view-heading">
+            <h1>{activeLabel}</h1>
+            {view === "stats" && <p>Theo dõi tin nhắn và kết nối theo từng ứng dụng.</p>}
+            {view === "sources" && <p>Chỉ kết nối qua API chính thức. Outlook và Teams tách riêng quyền; Zalo và Messenger chỉ hỗ trợ kênh doanh nghiệp.</p>}
+          </div>
+          {view === "sources" && (
+            <div className="sources-groups">
+              {PROVIDER_GROUPS.map((group) => {
+                const items = providerIds.filter((id) => providers[id].group === group.id);
+                return (
+                  <section key={group.id} className="panel sources-panel" aria-label={group.title}>
+                    <div className="sources-group-header">
+                      <h2>{group.title}</h2>
+                      <p>{group.subtitle}</p>
+                    </div>
+                    {items.map((id) => {
+                      const provider = providers[id];
+                      const providerChannels: readonly ChannelId[] = provider.channels;
+                      const accStates = livePayload.accounts.filter((a) => providerChannels.includes(a.channel));
+                      const isConnected = connectedProviders.includes(id) || accStates.length > 0;
+                      const needsReconnect = accStates.some((a) => a.needsReconnect);
+                      const lastError = accStates.find((a) => a.lastError)?.lastError;
+                      return (
+                        <form action={startProvider.bind(null, id)} key={id}>
+                          <button type="submit">
+                            <span className="platform">
+                              <AppIcon app={{ id: provider.channels[0], name: provider.label, logo: provider.logo }} />
+                            </span>
+                            <span>
+                              <strong>{provider.label}</strong>
+                              <small>{lastError ? `Lỗi gần nhất: ${lastError}` : provider.details}</small>
+                            </span>
+                            {needsReconnect ? (
+                              <span className="source-reconnect"><AlertTriangle size={14} /> Cần kết nối lại</span>
+                            ) : isConnected ? (
+                              <span className="source-connected"><Check size={15} /> Đã kết nối</span>
+                            ) : (
+                              <ArrowUpRight size={17} aria-hidden="true" />
+                            )}
+                          </button>
+                        </form>
+                      );
+                    })}
+                  </section>
+                );
+              })}
+            </div>
+          )}
         </>}
         {view === "stats" && <MessageAnalytics />}
       </main>
@@ -254,24 +449,24 @@ export function Workspace({ accountId, accountName, selection, connectedProvider
       title={overlay.type === "brief" ? "Tóm tắt hôm nay" : overlay.type === "search" ? "Tìm kiếm" : overlay.type === "new" ? "Thêm tác vụ" : overlay.type === "notifications" ? "Tin nhắn chưa đọc" : overlay.type === "message" ? overlay.message.title : overlay.task.title}>
       {overlay.type === "brief" && <>
         <p className="dialog-copy">Bản tóm tắt từ {inboxData.apps.length} ứng dụng. Mở nguồn để kiểm tra nội dung gốc.</p>
-        <div className="dialog-list">{unread.map((message) => <button key={message.id} onClick={() => openMessage(message)}><Platform channel={message.channel} /><span><strong>{message.title}</strong><small>{message.summary}</small></span><ArrowDownRight size={17} /></button>)}</div>
+        <div className="dialog-list">{unread.map((message) => <button key={message.id} onClick={() => openMessage(message)}><Platform channel={message.channel} appId={message.appId} /><span><strong>{message.title}</strong><small>{message.summary}</small></span><ArrowDownRight size={17} /></button>)}</div>
         <button className="primary-button dialog-action" onClick={() => navigate("tasks")}>Xem {openTasks.length} tác vụ <ArrowRight size={16} /></button>
       </>}
       {overlay.type === "search" && <>
         <label className="form-label" htmlFor="search-query">Tin nhắn hoặc tác vụ</label>
         <input id="search-query" value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Ví dụ: demo, Minh Anh, Zalo…" />
         <div className="dialog-list search-results">
-          {messages.filter((item) => [item.title, item.sender, item.channel, (channels[item.channel]?.label ?? inboxData.apps.find(app => app.id === item.channel)?.name ?? item.channel), item.body].join(" ").toLocaleLowerCase("vi").includes(query.trim().toLocaleLowerCase("vi"))).map((message) => <button key={message.id} onClick={() => openMessage(message)}><Platform channel={message.channel} /><span><strong>{message.title}</strong><small>{message.sender}</small></span><ChevronRight size={16} /></button>)}
+          {messages.filter((item) => [item.title, item.sender, item.appId, item.channel, (channels[item.channel]?.label ?? inboxData.apps.find(app => app.id === item.appId)?.name ?? item.channel), item.body].join(" ").toLocaleLowerCase("vi").includes(query.trim().toLocaleLowerCase("vi"))).map((message) => <button key={message.id} onClick={() => openMessage(message)}><Platform channel={message.channel} appId={message.appId} /><span><strong>{message.title}</strong><small>{message.sender}</small></span><ChevronRight size={16} /></button>)}
           {query.trim() && tasks.filter((task) => task.title.toLocaleLowerCase("vi").includes(query.trim().toLocaleLowerCase("vi"))).map((task) => <button key={task.id} onClick={() => setOverlay({ type: "task", task })}><ListTodo size={18} /><span><strong>{task.title}</strong><small>Tác vụ</small></span><ChevronRight size={16} /></button>)}
           <p className="empty search-empty">Không tìm thấy kết quả.</p>
         </div>
       </>}
       {overlay.type === "notifications" && <div className="dialog-list">
-        {unread.map((message) => <button key={message.id} onClick={() => openMessage(message)}><Platform channel={message.channel} /><span><strong>{message.title}</strong><small>{message.sender}</small></span><ChevronRight size={16} /></button>)}
+        {unread.map((message) => <button key={message.id} onClick={() => openMessage(message)}><Platform channel={message.channel} appId={message.appId} /><span><strong>{message.title}</strong><small>{message.sender}</small></span><ChevronRight size={16} /></button>)}
         {!unread.length && <p className="empty">Bạn đã đọc hết tin nhắn.</p>}
       </div>}
       {overlay.type === "message" && <>
-        <div className="dialog-byline"><Platform channel={overlay.message.channel} /><span>{overlay.message.sender} / {overlay.message.context}</span><time>{overlay.message.time}</time></div>
+        <div className="dialog-byline"><Platform channel={overlay.message.channel} appId={overlay.message.appId} /><span>{overlay.message.sender} / {overlay.message.context}</span><time>{overlay.message.time}</time></div>
         <p className="dialog-copy">{overlay.message.body}</p>
         <div className="dialog-summary"><h3><Sparkles size={16} /> Tóm tắt mẫu</h3><p>{overlay.message.summary}</p></div>
         {linkedTask ?

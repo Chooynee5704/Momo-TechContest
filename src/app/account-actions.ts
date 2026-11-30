@@ -4,7 +4,7 @@ import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { authenticate, endSession, getUser, registerUser, saveChannels, saveProviderAttempt, startSession } from "@/lib/accounts";
 
-import { createAuthorization, providerConfig } from "@/lib/provider-oauth";
+import { createAuthorization, isOAuthProvider, providerConfig } from "@/lib/provider-oauth";
 import { isProvider, type ProviderId } from "./connect/providers";
 
 type FormState = { error?: string };
@@ -43,6 +43,7 @@ export async function startProvider(id: ProviderId) {
   if (!isProvider(id)) redirect("/connect");
   const user = await getUser();
   if (!user) redirect("/login");
+  if (!isOAuthProvider(id)) redirect("/connect/" + id);
   const config = providerConfig(id);
   if (!config) redirect("/connect/" + id);
 

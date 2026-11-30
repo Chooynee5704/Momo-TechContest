@@ -267,3 +267,24 @@
   .login-brick-scene { mask-image: linear-gradient(#000, #000 45%, transparent 95%); }
   .entry-visual--mosaic > p { display: block; padding: 0 22px 22px; font-size: 25px; line-height: 1.25; }
 }
+
+
+/* Multi-channel connect groups & custom provider setup */
+.connect-groups { display: grid; gap: 20px; }
+.connect-group-head { margin-bottom: 8px; }
+.connect-group-head h2 { margin: 0; font-size: 13px; font-weight: 700; letter-spacing: -.01em; color: var(--ink); }
+.connect-group-head p { margin: 3px 0 0; font-size: 11px; color: var(--muted); line-height: 1.5; }
+.connect-reconnect { display: inline-flex; align-items: center; gap: 5px; font-size: 11px; font-weight: 600; color: #9a4a00; background: #fff4e5; border: 1px solid #f0cfa0; border-radius: 6px; padding: 4px 8px; white-space: nowrap; }
+.channel-setup-box { display: grid; gap: 16px; margin-top: 16px; }
+.provider-warning { display: flex; gap: 10px; align-items: flex-start; padding: 14px; border-radius: 10px; border: 1px solid #ecc692; background: #fff9f0; color: #6b3b00; font-size: 12px; line-height: 1.6; }
+.provider-warning p { margin: 0; }
+.provider-env-hint { margin-top: 10px; display: flex; flex-wrap: wrap; gap: 6px; align-items: center; font-size: 11px; }
+.provider-env-hint code, .provider-note code { background: var(--raised); border: 1px solid var(--line-dim); border-radius: 5px; padding: 2px 6px; font-size: 11px; }
+.webhook-status-card { padding: 12px; border-radius: 10px; border: 1px solid var(--line-dim); background: var(--sidebar); font-size: 11px; }
+.webhook-status-card pre { margin: 8px 0 0; overflow-x: auto; font-size: 11px; line-height: 1.5; }
+.setup-button-row { display: flex; flex-wrap: wrap; gap: 8px; }
+.secondary-button { display: inline-flex; align-items: center; justify-content: center; gap: 7px; min-height: 44px; padding: 0 14px; border: 1px solid var(--line); border-radius: 9px; background: var(--surface); color: var(--ink); font-size: 13px; font-weight: 500; }
+.secondary-button:hover { background: var(--raised); }
+.danger-outline-button { display: inline-flex; align-items: center; justify-content: center; gap: 7px; min-height: 44px; padding: 0 14px; border: 1px solid #e5b7b7; border-radius: 9px; background: var(--surface); color: var(--error); font-size: 13px; font-weight: 500; }
+.danger-outline-button:hover { background: #fdf3f3; }
+.channel-connected-actions { display: grid; gap: 12px; }

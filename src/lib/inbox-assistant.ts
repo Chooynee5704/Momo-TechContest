@@ -1,7 +1,21 @@
 import type { InboxData } from "@/app/inbox-data";
-export type AssistantAnswer = { answer: string; sourceIds: string[]; mode: "demo" | "ai" };
+import type { ConfluenceCitation } from "@/lib/connectors/types";
+
+export type AssistantAnswer = {
+  answer: string;
+  sourceIds: string[];
+  confluenceCitations?: ConfluenceCitation[];
+  mode: "demo" | "ai";
+};
+
 const normalize = (value: string) => value.normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/đ/g, "d").toLowerCase();
-export function answerFromInbox(question: string, data: InboxData, readIds: string[] = []): AssistantAnswer {
+
+export function answerFromInbox(
+  question: string,
+  data: InboxData,
+  readIds: string[] = [],
+  confluenceCitations: ConfluenceCitation[] = [],
+): AssistantAnswer {
   const q = normalize(question);
   const unread = /chua doc/.test(q);
   const overview = /tom tat|tong hop|tong quan|hom nay|can lam/.test(q);
@@ -15,6 +29,23 @@ export function answerFromInbox(question: string, data: InboxData, readIds: stri
   const namedPeople = data.messages.filter(m => normalize(m.sender).split(" ").some(word => word.length > 2 && tokens.includes(word))).map(m => m.sender);
   const namedApps = data.apps.filter(app => q.includes(normalize(app.name))).map(app => app.id);
   const relevant = ranked.filter(item => (!namedPeople.length || namedPeople.includes(item.message.sender)) && (!namedApps.length || namedApps.includes(item.message.appId)) && (overview || unread || item.score > 0)).slice(0, 5).map(item => item.message);
-  if (!relevant.length) return { answer: "Mình chưa tìm thấy thông tin phù hợp trong hộp thư. Bạn thử hỏi tên người gửi, ứng dụng hoặc một từ khóa cụ thể nhé.", sourceIds: [], mode: "demo" };
-  return { answer: `${unread ? `Có ${relevant.length} cuộc trao đổi chưa đọc phù hợp` : overview ? "Đây là những nội dung đáng chú ý trong hộp thư" : "Mình tìm thấy các nội dung liên quan"}:\n\n${relevant.map(m => `${m.sender} · ${data.apps.find(a => a.id === m.appId)?.name ?? m.appId}\n${m.summary}`).join("\n\n")}`, sourceIds: relevant.map(m => m.id), mode: "demo" };
+
+  if (!relevant.length && !confluenceCitations.length) {
+    return { answer: "Mình chưa tìm thấy thông tin phù hợp trong hộp thư. Bạn thử hỏi tên người gửi, ứng dụng hoặc một từ khóa cụ thể nhé.", sourceIds: [], mode: "demo" };
+  }
+
+  const parts: string[] = [];
+  if (relevant.length) {
+    parts.push(`${unread ? `Có ${relevant.length} cuộc trao đổi chưa đọc phù hợp` : overview ? "Đây là những nội dung đáng chú ý trong hộp thư" : "Mình tìm thấy các nội dung liên quan"}:\n\n${relevant.map(m => `${m.sender} · ${data.apps.find(a => a.id === m.appId)?.name ?? m.appId}\n${m.summary}`).join("\n\n")}`);
+  }
+  if (confluenceCitations.length) {
+    parts.push(`Tài liệu Confluence liên quan:\n${confluenceCitations.map(c => `• ${c.title}${c.excerpt ? ` — ${c.excerpt}` : ""}`).join("\n")}`);
+  }
+
+  return {
+    answer: parts.join("\n\n"),
+    sourceIds: relevant.map(m => m.id),
+    ...(confluenceCitations.length ? { confluenceCitations } : {}),
+    mode: "demo",
+  };
 }

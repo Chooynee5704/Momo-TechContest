@@ -13,6 +13,13 @@ npm.cmd run dev
 
 Mở http://localhost:3000. Trên macOS hoặc Linux, dùng `npm` thay cho `npm.cmd`.
 
+## Tài liệu dự án
+
+- [INTRO.md](./INTRO.md): Giới thiệu bài toán, giải pháp, tính năng nổi bật và định hướng phát triển.
+- [docs/CHANNEL_INTEGRATION.md](./docs/CHANNEL_INTEGRATION.md): Kiến trúc connector chung cho 9 nguồn kênh (Gmail, Outlook, Teams, Telegram, Jira Cloud, Confluence Cloud, Zalo Bot, Messenger Page), lược đồ SQLite, API routes và quy tắc đồng bộ/bảo mật.
+- [docs/SETUP_GUIDELINE.md](./docs/SETUP_GUIDELINE.md): Guideline cài đặt & kết nối từng kênh (bản chia sẻ an toàn, không chứa key/secret).
+- [docs/ENV_SETUP.md](./docs/ENV_SETUP.md) & [.env.example](./.env.example): Hướng dẫn đăng ký OAuth/MTProto/Webhook từng kênh và checklist trước buổi thi.
+
 ## Tài khoản và kết nối kênh
 
 Tạo tài khoản ở `/register` hoặc đăng nhập ở `/login`, sau đó mở từng kênh tại `/connect` để cấp quyền. Nút vào hộp thư mở dữ liệu mẫu.
