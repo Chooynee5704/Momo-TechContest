@@ -54,11 +54,16 @@ Life inbox kết nối **9+ nguồn dữ liệu thật** chia làm 3 nhóm minh 
 - Tự động gọi tìm kiếm **Confluence CQL** (top 3 trang phù hợp nhất) khi người dùng hỏi về tài liệu, trả về thẻ trích dẫn có link gốc.
 - Lưu lịch sử tối đa 30 phiên chat trên trình duyệt theo từng tài khoản; hỗ trợ **OpenAI Responses API** (`gpt-4.1-mini` mặc định) và tự động chạy chế độ tra cứu cục bộ khi chưa cấu hình API key.
 
-### 3.3. Không gian Tác vụ thông minh (Task Workspace)
-- Phân loại rõ **Hạn hoàn thành (Deadline)** và **Lịch hẹn (Appointment)** theo múi giờ Việt Nam (UTC+7).
-- **Tự động phát hiện trùng lịch** giữa các lịch hẹn đến từ những ứng dụng khác nhau và cảnh báo **Sắp đến hạn / Quá hạn**, đẩy việc gấp lên đầu danh sách.
-- Gắn kèm **Tin nhắn nguồn (Evidence)** ngay trong chi tiết tác vụ và tích hợp **Gợi ý một chiều từ Jira** (issue có `duedate` → gợi ý tạo Deadline; issue chuyển `Done` → gợi ý hoàn thành tác vụ).
-- Khung **Bản nháp phản hồi** cho phép chỉnh sửa nội dung và bấm *Duyệt và hoàn thành*.
+### 3.3. Tính năng Lên lịch & Không gian Tác vụ thông minh (Smart Scheduling & Task Workspace)
+- **Phân loại lịch trình chuẩn giờ Việt Nam (UTC+7):**
+  - **Lịch hẹn (`appointment`):** Tự động **phát hiện trùng lịch xuyên kênh** khi hai lịch hẹn mở nằm trong khoảng cách dưới 30 phút (ví dụ hẹn ăn trên Messenger lúc `17:00` và trên Zalo lúc `16:45` cùng ngày), gắn nhãn cảnh báo **Trùng lịch** nổi bật.
+  - **Hạn hoàn thành (`deadline`):** Tự động theo dõi đếm ngược, cảnh báo **Sắp đến hạn** (trong vòng 24 giờ) hoặc **Quá hạn**, đồng thời hiển thị số lượng deadline ngay trên thanh điều hướng **Tác vụ**.
+- **Nguyên tắc thời gian an toàn:** Chỉ kích hoạt cảnh báo khi có đầy đủ ngày, giờ và múi giờ chuẩn ISO (không tự suy đoán ngày từ chuỗi giờ mơ hồ như *"17:00"* hay *"Hôm nay"*).
+- **Lên lịch linh hoạt từ 3 nguồn:**
+  1. **Tạo từ tin nhắn:** Bấm *Tạo tác vụ* ngay khi đọc tin nhắn, tự động đính kèm **Tin nhắn nguồn (Evidence)** để xem lại ngữ cảnh bất cứ lúc nào.
+  2. **Gợi ý một chiều từ Jira Cloud:** Tự động đề xuất tạo tác vụ *Deadline* từ trường `duedate` của issue được giao (quy đổi sang `17:00 UTC+7`) và gợi ý hoàn thành khi issue chuyển `Done` — người dùng bấm xác nhận từng mục, không ghi ngược về Jira.
+  3. **Thêm lịch thủ công:** Form *Thêm tác vụ* cho phép chọn loại thời gian (*Hạn hoàn thành* / *Lịch hẹn*) và chọn ngày giờ bằng bộ chọn `datetime-local` theo giờ Việt Nam.
+- **Tự động xếp ưu tiên & Duyệt bản nháp:** Danh sách tự động đẩy việc theo thứ tự **Trùng lịch → Quá hạn / Sắp đến hạn → Thời gian gần nhất**, tích hợp khung **Bản nháp phản hồi** cho phép sửa và bấm *Duyệt và hoàn thành*.
 
 ### 3.4. Kiến trúc đồng bộ ổn định & Thống kê nhịp tin nhắn
 - **Kiến trúc Connector thống nhất:** Mọi kênh ghi về chung một bảng `messages` (khóa duy nhất chống trùng khi đồng bộ lại hoặc webhook gửi lặp).

@@ -41,11 +41,11 @@ Sự phân mảnh này dẫn đến 4 vấn đề lớn:
 - Lưu lịch sử tối đa 30 phiên trò chuyện theo từng tài khoản, dễ dàng tạo chat mới hoặc xem lại phiên cũ.
 - Khi có `OPENAI_API_KEY`, sử dụng OpenAI Responses API (`gpt-4.1-mini` mặc định) có ngữ cảnh 12 lượt hội thoại gần nhất; khi chạy demo không cần API key, tự động fallback sang bộ tra cứu từ khóa cục bộ.
 
-### 3.3. Không gian Tác vụ & Phát hiện trùng lịch (Task Workspace)
-- Quản lý tác vụ theo trạng thái *Cần làm* / *Đã hoàn thành* kèm thanh tiến độ phần trăm.
-- **Tự động ưu tiên thứ tự hiển thị:** Tác vụ bị **Trùng lịch** và **Quá hạn / Sắp đến hạn** được đẩy lên đầu danh sách kèm nhãn cảnh báo trực quan.
-- Lưu kèm **Tin nhắn nguồn (Evidence)** ngay trong chi tiết tác vụ để không phải đi tìm lại ngữ cảnh.
-- Tích hợp khung **Bản nháp phản hồi** cho phép chỉnh sửa và bấm *Duyệt và hoàn thành*.
+### 3.3. Lên lịch thông minh, Phát hiện trùng lịch & Không gian Tác vụ (Smart Scheduling)
+- **Hai chế độ thời gian theo múi giờ Việt Nam (UTC+7):** *Lịch hẹn (Appointment)* và *Hạn hoàn thành (Deadline)*, chỉ tính cảnh báo khi đủ ngày-giờ-múi giờ (không tự bịa ngày từ giờ mơ hồ).
+- **Phát hiện trùng lịch xuyên kênh:** Tự động gắn nhãn **Trùng lịch** khi 2 lịch hẹn từ các ứng dụng khác nhau (ví dụ Messenger & Zalo) cách nhau dưới 30 phút, và cảnh báo **Sắp đến hạn (≤ 24h) / Quá hạn** cho Deadline.
+- **Lên lịch từ 3 nguồn:** Tạo trực tiếp từ tin nhắn (kèm bằng chứng hội thoại gốc), xác nhận gợi ý Deadline một chiều từ Jira `duedate`, hoặc thêm lịch thủ công qua form chọn ngày giờ.
+- **Ưu tiên thông minh & Bản nháp phản hồi:** Tự đẩy mục *Trùng lịch* và *Quá hạn/Sắp đến hạn* lên đầu danh sách kèm thanh tiến độ hoàn thành và khung duyệt bản nháp phản hồi.
 
 ### 3.4. Nhịp tin nhắn & Kết nối đa kênh (Message Observatory & OAuth)
 - Trang **Thống kê** trực quan hóa tổng số tin nhắn đã đồng bộ, tỷ lệ phân bổ theo từng ứng dụng và số thư chưa đọc.
