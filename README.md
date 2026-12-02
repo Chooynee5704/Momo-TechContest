@@ -15,8 +15,8 @@ Mở http://localhost:3000. Trên macOS hoặc Linux, dùng `npm` thay cho `npm.
 
 ## Tài liệu dự án
 
-- [INTRO.md](./INTRO.md): Giới thiệu bài toán, giải pháp, tính năng nổi bật và định hướng phát triển.
-- [docs/CHANNEL_INTEGRATION.md](./docs/CHANNEL_INTEGRATION.md): Kiến trúc connector chung cho 9 nguồn kênh (Gmail, Outlook, Teams, Telegram, Jira Cloud, Confluence Cloud, Zalo Bot, Messenger Page), lược đồ SQLite, API routes và quy tắc đồng bộ/bảo mật.
+- [docs/INTRODUCTION.md](./docs/INTRODUCTION.md) (và [INTRO.md](./INTRO.md)): Tài liệu giới thiệu sản phẩm — bài toán, giải pháp, tính năng đã triển khai, sơ đồ kiến trúc và định hướng phát triển.
+- [docs/CHANNEL_INTEGRATION.md](./docs/CHANNEL_INTEGRATION.md): Kiến trúc connector chung cho 9+ nguồn kênh (Gmail, Outlook, Teams, Slack, Telegram, Jira Cloud, Confluence Cloud, Zalo Bot, Messenger Page), lược đồ SQLite, API routes và quy tắc đồng bộ/bảo mật.
 - [docs/SETUP_GUIDELINE.md](./docs/SETUP_GUIDELINE.md): Guideline cài đặt & kết nối từng kênh (bản chia sẻ an toàn, không chứa key/secret).
 - [docs/ENV_SETUP.md](./docs/ENV_SETUP.md) & [.env.example](./.env.example): Hướng dẫn đăng ký OAuth/MTProto/Webhook từng kênh và checklist trước buổi thi.
 
