@@ -15,8 +15,11 @@ export async function GET(request: Request, { params }: { params: Promise<{ prov
   const { provider } = await params;
   const config = isProvider(provider) ? providerConfig(provider) : null;
   const requestUrl = new URL(request.url);
+  const forwardedHost = request.headers.get("x-forwarded-host")?.split(",")[0]?.trim() || request.headers.get("host")?.split(",")[0]?.trim();
+  const forwardedProto = request.headers.get("x-forwarded-proto")?.split(",")[0]?.trim() || "https";
+  const fallbackOrigin = process.env.LIFE_INBOX_PUBLIC_ORIGIN?.trim() || (forwardedHost ? `${forwardedProto}://${forwardedHost}` : requestUrl.origin);
   const returnTo = (path: string) => {
-    const response = NextResponse.redirect(new URL(path, config?.origin ?? requestUrl.origin));
+    const response = NextResponse.redirect(new URL(path, config?.origin ?? fallbackOrigin));
     response.headers.set("Referrer-Policy", "no-referrer");
     response.headers.set("Cache-Control", "no-store");
     return response;
