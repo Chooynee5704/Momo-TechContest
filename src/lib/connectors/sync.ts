@@ -116,6 +116,9 @@ export function unifiedToInboxMessage(m: UnifiedMessage): InboxMessage {
       ? [m.meta?.issueKey, m.meta?.status, m.meta?.spaceKey].filter(Boolean).join(" · ") || metaLabel
       : m.senderAddress || metaLabel;
 
+  const meta = m.meta ? { ...m.meta } : undefined;
+  if (meta && "bodyHtml" in meta) delete meta.bodyHtml;
+
   return {
     id: m.id,
     appId: m.channel,
@@ -129,7 +132,7 @@ export function unifiedToInboxMessage(m: UnifiedMessage): InboxMessage {
     unread: !m.isRead,
     layout: m.layout,
     sourceUrl: m.sourceUrl,
-    meta: m.meta,
+    meta: meta && Object.keys(meta).length ? meta : undefined,
   };
 }
 

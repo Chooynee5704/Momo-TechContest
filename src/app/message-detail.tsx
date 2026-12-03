@@ -16,6 +16,7 @@ import {
 import { AppIcon } from "./app-icon";
 import type { InboxApp, InboxMessage } from "./inbox-data";
 import type { ChannelId } from "@/lib/connectors/types";
+import { EmailBody } from "./email-body";
 import { EmailDraft } from "./email-draft";
 
 export function MessageDetail({
@@ -94,7 +95,12 @@ export function MessageDetail({
           {(message.appId === "gmail" || message.appId === "outlook") && (
             <EmailDraft key={message.id} messageId={message.id} allowedLiveChannels={allowedLiveAiChannels} />
           )}
-          <p className="email-body">{message.body}</p>
+          <EmailBody
+            key={`body:${message.id}`}
+            messageId={message.id}
+            body={message.body}
+            canFetchHtml={message.appId === "gmail" || message.appId === "outlook"}
+          />
         </div>
       ) : layout === "work-item" ? (
         <div className="work-item-content">

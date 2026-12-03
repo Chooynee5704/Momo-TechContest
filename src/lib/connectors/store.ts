@@ -342,6 +342,15 @@ export async function getUserMessage(userId: string, messageId: string): Promise
   return row ? mapMessageRow(row) : null;
 }
 
+export async function updateMessageMeta(userId: string, messageId: string, patch: Partial<WorkItemMeta>): Promise<void> {
+  const existing = await getUserMessage(userId, messageId);
+  if (!existing) return;
+  const merged: WorkItemMeta = { ...(existing.meta ?? {}), ...patch };
+  await appDb
+    .prepare("UPDATE messages SET meta_json = ? WHERE user_id = ? AND id IN (?, ?)")
+    .run(JSON.stringify(merged), userId, messageId, `${userId}:${messageId}`);
+}
+
 export async function getSyncState(accountId: string): Promise<SyncState | null> {
   const row = await appDb
     .prepare("SELECT * FROM sync_state WHERE account_id = ?")

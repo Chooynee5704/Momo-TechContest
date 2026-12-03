@@ -1,3 +1,4 @@
+import { sanitizeEmailHtml } from "@/lib/email-html";
 import { parseSenderHeader, stripHtml } from "./crypto";
 import { ensureFreshAccessToken } from "./token-manager";
 import type { ConnectedAccount, Connector, SyncResult, UnifiedMessage } from "./types";
@@ -48,6 +49,15 @@ export function extractGmailBody(mail: GmailRawMessage): string {
   return stripHtml(mail.snippet ?? "");
 }
 
+export function extractGmailHtml(mail: GmailRawMessage): string {
+  const htmlPart = collectMimePart(mail.payload, "text/html").trim();
+  if (htmlPart) return sanitizeEmailHtml(htmlPart);
+  if (mail.payload?.body?.data && mail.payload.mimeType?.toLowerCase() === "text/html") {
+    return sanitizeEmailHtml(decodeBase64Url(mail.payload.body.data));
+  }
+  return "";
+}
+
 export function mapGmailMessage(userId: string, mail: GmailRawMessage): UnifiedMessage {
   const header = (name: string) =>
     mail.payload?.headers?.find((h) => h.name.toLowerCase() === name.toLowerCase())?.value ?? "";
@@ -55,6 +65,7 @@ export function mapGmailMessage(userId: string, mail: GmailRawMessage): UnifiedM
   const sentMs = Number(mail.internalDate);
   const sentAt = Number.isFinite(sentMs) && sentMs > 0 ? new Date(sentMs).toISOString() : new Date().toISOString();
   const isRead = !(mail.labelIds ?? []).includes("UNREAD");
+  const bodyHtml = extractGmailHtml(mail);
 
   return {
     id: `gmail:${mail.id}`,
@@ -70,6 +81,7 @@ export function mapGmailMessage(userId: string, mail: GmailRawMessage): UnifiedM
     sentAt,
     isRead,
     sourceUrl: `https://mail.google.com/mail/u/0/#inbox/${encodeURIComponent(mail.threadId || mail.id)}`,
+    ...(bodyHtml ? { meta: { bodyHtml } } : {}),
   };
 }
 

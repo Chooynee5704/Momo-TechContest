@@ -12,6 +12,7 @@ import type { ChannelId, JiraTaskSuggestion } from "@/lib/connectors/types";
 import { UnifiedInbox } from "./unified-inbox";
 import type { InboxMessage } from "./inbox-data";
 import { MessageAnalytics } from "./message-analytics";
+import { EmailBody } from "./email-body";
 import { EmailDraft } from "./email-draft";
 import { BrandMark } from "./brand-mark";
 import { logOut } from "./account-actions";
@@ -543,7 +544,11 @@ export function Workspace({
       </div>}
       {overlay.type === "message" && <>
         <div className="dialog-byline"><Platform channel={overlay.message.channel} appId={overlay.message.appId} /><span>{overlay.message.sender} / {overlay.message.context}</span><time>{overlay.message.time}</time></div>
-        <p className="dialog-copy">{overlay.message.body}</p>
+        {overlay.message.channel === "Email" || overlay.message.channel === "Outlook" ? (
+          <EmailBody key={`dlg:${overlay.message.id}`} messageId={overlay.message.id} body={overlay.message.body} canFetchHtml />
+        ) : (
+          <p className="dialog-copy">{overlay.message.body}</p>
+        )}
         {(overlay.message.channel === "Email" || overlay.message.channel === "Outlook") && (
           <EmailDraft key={overlay.message.id} messageId={overlay.message.id} allowedLiveChannels={allowedLiveAiChannels} />
         )}

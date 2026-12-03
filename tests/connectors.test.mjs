@@ -173,7 +173,23 @@ test("Gmail mapping decodes base64url HTML fallback, extracts sender, and sets u
   assert.equal(msg.senderAddress, "ha@partner.vn");
   assert.equal(msg.isRead, false);
   assert.match(msg.bodyText, /Xin chào An/);
+  assert.match(msg.meta?.bodyHtml ?? "", /<b>An<\/b>/);
   assert.equal(msg.sourceUrl, "https://mail.google.com/mail/u/0/#inbox/th1");
+});
+
+test("Email HTML sanitizer removes scripts/event handlers/javascript URLs while keeping rich markup", async () => {
+  const { sanitizeEmailHtml, shortenTrackingUrl } = await import("../src/lib/email-html.ts");
+  const dirty = '<div><script>alert(1)</script><a href="javascript:alert(2)" onclick="evil()">Bad</a><a href="https://testmomo22.atlassian.net/browse/KAN-13?atlOrigin=longtoken">KAN-13</a><img src="https://cdn.example/logo.png" onerror="steal()" /></div>';
+  const clean = sanitizeEmailHtml(dirty);
+  assert.doesNotMatch(clean, /<script/i);
+  assert.doesNotMatch(clean, /onclick/i);
+  assert.doesNotMatch(clean, /onerror/i);
+  assert.doesNotMatch(clean, /javascript:/i);
+  assert.match(clean, /KAN-13/);
+  assert.equal(
+    shortenTrackingUrl("https://testmomo22.atlassian.net/browse/KAN-13?atlOrigin=eyJpljoiYzRhN2Yy"),
+    "testmomo22.atlassian.net/browse/KAN-13",
+  );
 });
 
 test("Outlook and Teams mappers normalize email/chat, skip system messages, and compute read state", () => {

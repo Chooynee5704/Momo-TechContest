@@ -43,6 +43,7 @@ export interface WorkItemMeta {
   isAssignedToMe?: boolean;
   comments?: WorkItemComment[];
   spaceKey?: string;
+  bodyHtml?: string;
 }
 
 export interface UnifiedMessage {

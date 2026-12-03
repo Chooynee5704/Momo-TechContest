@@ -1,3 +1,4 @@
+import { sanitizeEmailHtml } from "@/lib/email-html";
 import { stripHtml } from "./crypto";
 import { ensureFreshAccessToken } from "./token-manager";
 import type { ConnectedAccount, Connector, SyncResult, UnifiedMessage } from "./types";
@@ -25,8 +26,9 @@ export interface OutlookRawMessage {
 
 export function mapOutlookMessage(userId: string, item: OutlookRawMessage): UnifiedMessage {
   const rawBody = item.body?.content ?? item.bodyPreview ?? "";
-  const bodyText =
-    item.body?.contentType?.toLowerCase() === "html" ? stripHtml(rawBody) : rawBody.trim();
+  const isHtml = item.body?.contentType?.toLowerCase() === "html";
+  const bodyText = isHtml ? stripHtml(rawBody) : rawBody.trim();
+  const bodyHtml = isHtml ? sanitizeEmailHtml(rawBody) : "";
   const senderName =
     item.from?.emailAddress?.name?.trim() ||
     item.from?.emailAddress?.address?.trim() ||
@@ -49,6 +51,7 @@ export function mapOutlookMessage(userId: string, item: OutlookRawMessage): Unif
     sentAt,
     isRead: Boolean(item.isRead),
     sourceUrl: item.webLink,
+    ...(bodyHtml ? { meta: { bodyHtml } } : {}),
   };
 }
 
@@ -60,7 +63,7 @@ export const outlookConnector: Connector = {
     const accessToken = await ensureFreshAccessToken(account);
     const headers = {
       Authorization: `Bearer ${accessToken}`,
-      Prefer: 'outlook.body-content-type="text"',
+      Prefer: 'outlook.body-content-type="html"',
     };
 
     const initialUrl =
