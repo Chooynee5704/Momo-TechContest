@@ -4,7 +4,6 @@ import { notFound, redirect } from "next/navigation";
 import { ArrowLeft, ArrowUpRight } from "lucide-react";
 import { getProviderConnections, getUser } from "@/lib/accounts";
 import { microsoftPersonalOnly, providerConfig } from "@/lib/provider-oauth";
-import { startProvider } from "../../account-actions";
 import { AppIcon } from "../../app-icon";
 import { EntryShell } from "../../entry-shell";
 import { isProvider, providers } from "../providers";
@@ -69,7 +68,9 @@ export default async function ProviderPage({ params, searchParams }: {
               Mở Life inbox <ArrowUpRight size={17} />
             </a>
           ) : config ? (
-            <form action={startProvider.bind(null, id)}><button className="primary-button entry-submit" type="submit">{showJiraGuide ? "Tiếp tục đến Atlassian" : `Đăng nhập ${provider.label}`}<ArrowUpRight size={17} /></button></form>
+            <a className="primary-button entry-submit provider-action" href={`/api/oauth/${id}/start`}>
+              {showJiraGuide ? "Tiếp tục đến Atlassian" : `Đăng nhập ${provider.label}`}<ArrowUpRight size={17} />
+            </a>
           ) : (
             <a className="primary-button entry-submit provider-action" href={provider.help} target="_blank" rel="noreferrer">
               Hướng dẫn từ {provider.service} <ArrowUpRight size={17} />

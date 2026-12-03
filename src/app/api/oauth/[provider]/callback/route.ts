@@ -135,6 +135,7 @@ export async function GET(request: Request, { params }: { params: Promise<{ prov
     if (err instanceof TeamsPersonalAccountError) {
       return returnTo("/connect?outcome=teams_personal_account");
     }
+    console.warn("[oauth callback]", config.id, err instanceof Error ? err.message : "unknown_error");
     return returnTo("/connect?outcome=error");
   }
 }

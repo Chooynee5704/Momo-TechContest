@@ -1,6 +1,6 @@
 import { AlertTriangle, ArrowRight, Check, ChevronRight, LogOut } from "lucide-react";
 import Link from "next/link";
-import { logOut, openWorkspace, startProvider } from "../account-actions";
+import { logOut, openWorkspace } from "../account-actions";
 import { AppIcon } from "../app-icon";
 import { PROVIDER_GROUPS, providers, type ProviderId } from "./providers";
 
@@ -89,10 +89,14 @@ export function ConnectForm({
                     <Link href="/connect/atlassian" className="connect-channel" key={id}>
                       {content}
                     </Link>
+                  ) : unavailable[id] ? (
+                    <Link href={`/connect/${id}`} className="connect-channel" key={id}>
+                      {content}
+                    </Link>
                   ) : (
-                    <form action={startProvider.bind(null, id)} key={id}>
-                      <button type="submit" className="connect-channel">{content}</button>
-                    </form>
+                    <a href={`/api/oauth/${id}/start`} className="connect-channel" key={id}>
+                      {content}
+                    </a>
                   );
                 })}
               </div>

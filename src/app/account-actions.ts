@@ -50,8 +50,9 @@ export async function startProvider(id: ProviderId) {
   if (!config) redirect(id === "teams" ? "/connect" : "/connect/" + id);
 
   const requestHeaders = await headers();
-  const requestHost = requestHeaders.get("x-forwarded-host") ?? requestHeaders.get("host");
-  if (requestHost !== new URL(config.origin).host) redirect("/connect/" + id + "?reason=origin");
+  const rawHost = requestHeaders.get("x-forwarded-host") ?? requestHeaders.get("host") ?? "";
+  const requestHost = rawHost.split(",")[0]?.trim().toLowerCase() ?? "";
+  if (requestHost !== new URL(config.origin).host.toLowerCase()) redirect("/connect/" + id + "?reason=origin");
 
   const authorization = createAuthorization(config);
   await saveProviderAttempt(user.sessionHash, id, authorization.state, authorization.verifier);

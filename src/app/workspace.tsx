@@ -14,7 +14,7 @@ import type { InboxMessage } from "./inbox-data";
 import { MessageAnalytics } from "./message-analytics";
 import { EmailDraft } from "./email-draft";
 import { BrandMark } from "./brand-mark";
-import { logOut, startProvider } from "./account-actions";
+import { logOut } from "./account-actions";
 import { PROVIDER_GROUPS, providers, type ProviderId } from "./connect/providers";
 import { AppIcon } from "./app-icon";
 import { Platform } from "./platform";
@@ -492,24 +492,22 @@ export function Workspace({
                       const needsReconnect = accStates.some((a) => a.needsReconnect);
                       const lastError = accStates.find((a) => a.lastError)?.lastError;
                       return (
-                        <form action={startProvider.bind(null, id)} key={id}>
-                          <button type="submit">
-                            <span className="platform">
-                              <AppIcon app={{ id: provider.channels[0], name: provider.label, logo: provider.logo }} />
-                            </span>
-                            <span>
-                              <strong>{provider.label}</strong>
-                              <small>{lastError ? `Lỗi gần nhất: ${lastError}` : provider.details}</small>
-                            </span>
-                            {needsReconnect ? (
-                              <span className="source-reconnect"><AlertTriangle size={14} /> Cần kết nối lại</span>
-                            ) : isConnected ? (
-                              <span className="source-connected"><Check size={15} /> Đã kết nối</span>
-                            ) : (
-                              <ArrowUpRight size={17} aria-hidden="true" />
-                            )}
-                          </button>
-                        </form>
+                        <a href={id === "atlassian" ? "/connect/atlassian" : `/api/oauth/${id}/start`} className="source-row-link" key={id}>
+                          <span className="platform">
+                            <AppIcon app={{ id: provider.channels[0], name: provider.label, logo: provider.logo }} />
+                          </span>
+                          <span>
+                            <strong>{provider.label}</strong>
+                            <small>{lastError ? `Lỗi gần nhất: ${lastError}` : provider.details}</small>
+                          </span>
+                          {needsReconnect ? (
+                            <span className="source-reconnect"><AlertTriangle size={14} /> Cần kết nối lại</span>
+                          ) : isConnected ? (
+                            <span className="source-connected"><Check size={15} /> Đã kết nối</span>
+                          ) : (
+                            <ArrowUpRight size={17} aria-hidden="true" />
+                          )}
+                        </a>
                       );
                     })}
                   </section>
