@@ -19,7 +19,7 @@ Mở http://localhost:3000. Trên macOS hoặc Linux, dùng `npm` thay cho `npm.
 
 - [Giới thiệu sản phẩm](./docs/INTRODUCTION.md) và [giới thiệu dự án](./INTRO.md).
 - [Kiến trúc connector](./docs/CHANNEL_INTEGRATION.md), [hướng dẫn kết nối](./docs/SETUP_GUIDELINE.md) và [hướng dẫn biến môi trường](./docs/ENV_SETUP.md).
-- [Hướng dẫn sử dụng một trang](./docs/Life-inbox-Huong-dan-su-dung-A4.pdf).
+- [Hướng dẫn sử dụng chi tiết theo flow](./docs/USER_GUIDE.md) ([PDF](./docs/Life-inbox-Huong-dan-su-dung.pdf) · [Word](./docs/Life-inbox-Huong-dan-su-dung.docx)).
 
 ## Kết nối tài khoản của bạn
 
