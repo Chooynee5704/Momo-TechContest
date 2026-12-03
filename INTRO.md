@@ -4,7 +4,7 @@
 > Không gian làm việc tập trung giúp hợp nhất hộp thư từ **Gmail, Outlook, Slack, Jira Cloud, Confluence Cloud** (và Microsoft Teams tổ chức), kết hợp **Life AI (Gemini streaming)** để tóm tắt, tra cứu tài liệu có trích dẫn nguồn, tự trích xuất tác vụ và **soạn lịch làm việc 14 ngày**.
 >
 > - **Link sản phẩm trực tiếp (HTTPS):** https://lifeinbox.gdev.id.vn
-> - **Tài liệu hướng dẫn sử dụng đầy đủ (6 bước theo flow):** [docs/USER_GUIDE.md](./docs/USER_GUIDE.md) · [PDF](./docs/Life-inbox-Huong-dan-su-dung.pdf) · [Word (.docx)](./docs/Life-inbox-Huong-dan-su-dung.docx)
+> - **Hướng dẫn sử dụng (1 trang A4 · 8 bước):** [docs/USER_GUIDE.md](./docs/USER_GUIDE.md) · [PDF (1 trang A4)](./docs/Life-inbox-Huong-dan-su-dung.pdf) · [Word (.docx)](./docs/Life-inbox-Huong-dan-su-dung.docx)
 > - **Tài liệu giới thiệu chi tiết:** [docs/INTRODUCTION.md](./docs/INTRODUCTION.md)
 
 ---

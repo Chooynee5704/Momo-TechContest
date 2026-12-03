@@ -1,0 +1,75 @@
+1
+00:00:00,050 --> 00:00:09,050
+Chào mừng bạn đến với Life inbox — trợ lý AI cá nhân hợp nhất mọi tin nhắn và đầu việc từ Gmail, Slack, Jira và Confluence vào một không gian duy nhất.
+
+2
+00:00:09,430 --> 00:00:13,770
+Truy cập lifeinbox.gdev.id.vn để bắt đầu.
+
+3
+00:00:13,950 --> 00:00:20,600
+Bạn chỉ cần nhập họ tên, email và mật khẩu để tạo tài khoản mới, hoặc chuyển sang đăng nhập chỉ với một cú bấm.
+
+4
+00:00:20,980 --> 00:00:26,950
+Tại màn hình Kết nối kênh, bấm chọn từng ứng dụng để cấp quyền chỉ đọc qua OAuth 2.0 chính thức.
+
+5
+00:00:27,130 --> 00:00:34,020
+Với Gmail, chọn tài khoản Google, bấm Nâng cao nếu có cảnh báo thử nghiệm, rồi tick đồng ý và bấm Tiếp tục.
+
+6
+00:00:34,200 --> 00:00:44,610
+Với Slack, nhập tên workspace và bấm Allow. Còn Jira và Confluence, bấm Tiếp tục đến Atlassian, chọn site rồi bấm Accept là nối được cả hai.
+
+7
+00:00:44,790 --> 00:00:49,760
+Khi các kênh đã hiện Đã kết nối, bấm Vào hộp thư để bắt đầu đồng bộ tự động.
+
+8
+00:00:50,140 --> 00:00:57,270
+Toàn bộ tin nhắn từ Gmail, Slack và Jira đã gom gọn về một hộp thư hợp nhất, hỗ trợ lọc tức thì theo từng ứng dụng.
+
+9
+00:00:57,450 --> 00:01:03,810
+Bạn mở nút Quyền AI để chủ động bật hoặc tắt từng kênh cho phép Gemini đọc, đảm bảo quyền riêng tư tuyệt đối.
+
+10
+00:01:04,180 --> 00:01:10,990
+Khi mở một email Gmail, bấm Soạn nháp với AI để Gemini tự đọc ngữ cảnh và viết sẵn câu trả lời chuyên nghiệp.
+
+11
+00:01:11,170 --> 00:01:17,000
+Bản nháp hiện ngay bên dưới để bạn chỉnh sửa và sao chép — ứng dụng tuyệt đối không tự ý gửi thư.
+
+12
+00:01:17,380 --> 00:01:24,990
+Bên phải là trợ lý Life AI. Chỉ cần đặt câu hỏi tiếng Việt như tóm tắt lịch hẹn và hạn hoàn thành quan trọng ngày mai.
+
+13
+00:01:25,170 --> 00:01:31,360
+Life AI trả lời tức thì theo thời gian thực, kèm các thẻ trích dẫn để bấm phát nhảy thẳng tới đúng tin nhắn gốc.
+
+14
+00:01:31,750 --> 00:01:38,710
+Chuyển sang mục Tác vụ, bấm Tạo tác vụ từ hộp thư để Gemini tự động quét tin mới, tách sẵn đầu việc và lịch hẹn.
+
+15
+00:01:38,890 --> 00:01:47,910
+Ngay sau khi quét xong, toàn bộ danh sách tác vụ kèm cảnh báo sắp đến hạn, gợi ý deadline một chiều từ Jira và tin nhắn nguồn đều hiển thị rõ ràng để bạn kiểm tra.
+
+16
+00:01:48,290 --> 00:01:55,440
+Tiếp theo, bấm Soạn lịch để Life AI ưu tiên và xếp toàn bộ công việc vào các khung giờ trống trong 14 ngày tới theo giờ Việt Nam.
+
+17
+00:01:55,620 --> 00:02:00,420
+Xem trước lịch đề xuất quanh các cuộc hẹn cố định rồi bấm Áp dụng lịch để lưu ngay.
+
+18
+00:02:00,800 --> 00:02:05,800
+Cuối cùng, mục Thống kê giúp bạn bao quát toàn bộ nhịp tin nhắn trên mọi nền tảng.
+
+19
+00:02:06,070 --> 00:02:12,820
+Trải nghiệm ngay Life inbox tại lifeinbox.gdev.id.vn — mọi tin nhắn, một câu trả lời!

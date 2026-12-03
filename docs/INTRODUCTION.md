@@ -4,7 +4,7 @@
 > **Life inbox** là trợ lý không gian làm việc cá nhân hợp nhất tin nhắn, đầu việc và tài liệu từ các nền tảng giao tiếp chính thức (**Gmail, Outlook, Microsoft Teams, Slack, Jira Cloud, Confluence Cloud**) vào **một hộp thư duy nhất**, kết hợp **Life AI (Gemini streaming / OpenAI)** trích dẫn nguồn gốc, **trích xuất tác vụ tự động**, **soạn lịch AI 14 ngày** và **soạn nháp email** theo nguyên tắc **Human-in-the-loop**.
 >
 > - **Trải nghiệm trực tiếp (Live HTTPS):** https://lifeinbox.gdev.id.vn
-> - **Tài liệu hướng dẫn sử dụng đầy đủ (6 bước theo flow):** [USER_GUIDE.md](./USER_GUIDE.md) · [PDF (6 trang)](./Life-inbox-Huong-dan-su-dung.pdf) · [Word (.docx)](./Life-inbox-Huong-dan-su-dung.docx)
+> - **Tài liệu hướng dẫn sử dụng (1 trang A4 · 8 bước):** [USER_GUIDE.md](./USER_GUIDE.md) · [PDF (1 trang A4)](./Life-inbox-Huong-dan-su-dung.pdf) · [Word (.docx)](./Life-inbox-Huong-dan-su-dung.docx)
 
 ---
 
@@ -152,7 +152,7 @@ flowchart LR
 
 ## 7. Tài liệu liên quan
 
-- [USER_GUIDE.md](./USER_GUIDE.md), [Life-inbox-Huong-dan-su-dung.pdf](./Life-inbox-Huong-dan-su-dung.pdf) & [Life-inbox-Huong-dan-su-dung.docx](./Life-inbox-Huong-dan-su-dung.docx): Tài liệu hướng dẫn sử dụng chi tiết 6 bước theo flow (Đăng nhập, Kết nối kênh, Đọc Email HTML, Chat Life AI, Tác vụ & Soạn lịch 14 ngày, Setup/Config) kèm ảnh chụp có mũi tên chỉ dẫn.
+- [USER_GUIDE.md](./USER_GUIDE.md), [Life-inbox-Huong-dan-su-dung.pdf](./Life-inbox-Huong-dan-su-dung.pdf) & [Life-inbox-Huong-dan-su-dung.docx](./Life-inbox-Huong-dan-su-dung.docx): Hướng dẫn sử dụng tóm tắt chuẩn 1 trang A4 gồm 8 bước thao tác từ A–Z cho người dùng kèm minh họa giao diện chính.
 - [CHANNEL_INTEGRATION.md](./CHANNEL_INTEGRATION.md): Chi tiết kiến trúc connector, lược đồ cơ sở dữ liệu, danh sách API routes và bảo mật.
 - [SETUP_GUIDELINE.md](./SETUP_GUIDELINE.md): Guideline cài đặt `.env.local` và kết nối từng kênh (bản chia sẻ an toàn, không chứa secret).
 - [ENV_SETUP.md](./ENV_SETUP.md): Chi tiết từng bước đăng ký ứng dụng OAuth trên Google Cloud, Microsoft Entra, Atlassian (Jira & Confluence), Slack và checklist vận hành.
