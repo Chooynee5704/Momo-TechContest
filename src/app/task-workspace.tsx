@@ -4,11 +4,15 @@ import { useEffect, useState, type FormEvent } from "react";
 import { ArrowLeft, CalendarDays, Check, CheckCheck, ChevronRight, Clock3, ListTodo, LoaderCircle, Plus, Sparkles, TriangleAlert } from "lucide-react";
 import { AppIcon } from "./app-icon";
 import { CHANNEL_META, isOAuthChannel, type ChannelId } from "@/lib/connectors/types";
+import { useI18n } from "@/lib/i18n/client";
+import { intlLocales } from "@/lib/i18n/config";
+import { fmt, plural } from "@/lib/i18n/format";
 import type { ChatTurn, InboxMessage } from "./inbox-data";
-import { channels, type Channel, type Task } from "./workspace-data";
+import { channels, personalTaskSource, type Channel, type Task } from "./workspace-data";
 import { conflictingTasks, deadlineState, formatTaskTime, formatWorkSlot, maxAiScheduleTasks, planningDays, planTasks, taskTime, type TaskPlanEntry, type TaskScheduleAdvice } from "../lib/task-schedule";
 
-export function taskSourceName(source: string) {
+export function taskSourceName(source: string, personalLabel: string) {
+  if (source === personalTaskSource) return personalLabel;
   const id = source.toLowerCase();
   return channels[source as Channel]?.label ?? (isOAuthChannel(id) ? CHANNEL_META[id].name : source);
 }
@@ -30,6 +34,9 @@ type DetailProps = {
 };
 
 export function TaskDetail({ task, liveMessages, done, now, onToggle, onApprove, showTitle = true }: DetailProps) {
+  const { t, locale } = useI18n();
+  const k = t.tasks;
+  const sourceName = (source: string) => taskSourceName(source, k.personalSource);
   const deadline = !done && now !== null ? deadlineState(task, now) : null;
   const evidence = taskEvidence(task, liveMessages);
   function approve(event: FormEvent<HTMLFormElement>) {
@@ -38,17 +45,17 @@ export function TaskDetail({ task, liveMessages, done, now, onToggle, onApprove,
     if (draft) onApprove(task, draft);
   }
   return <div className="task-reader" key={task.id}>
-    <div className="task-reader-source"><AppIcon app={{ id: task.from, name: taskSourceName(task.from) }} /><span>{taskSourceName(task.from)}</span>{done && <span className="task-status complete"><CheckCheck size={14} />Đã hoàn thành</span>}</div>
+    <div className="task-reader-source"><AppIcon app={{ id: task.from, name: sourceName(task.from) }} /><span>{sourceName(task.from)}</span>{done && <span className="task-status complete"><CheckCheck size={14} />{k.completed}</span>}</div>
     {showTitle && <h2>{task.title}</h2>}
-    {formatTaskTime(task) && <div className={"task-reader-schedule" + (deadline ? " is-urgent" : "")}><CalendarDays size={19} /><div><time dateTime={task.scheduledAt}>{formatTaskTime(task)}</time><span>{task.scheduleType === "appointment" ? "Lịch hẹn" : "Hạn hoàn thành"} · Giờ Việt Nam</span></div>{deadline && <span className="task-status urgent"><Clock3 size={13} />{deadline === "overdue" ? "Quá hạn" : "Sắp đến hạn"}</span>}</div>}
-    {task.workSlot && <div className="task-reader-schedule"><Clock3 size={19} /><div><time dateTime={task.workSlot.startsAt}>{formatWorkSlot(task.workSlot)}</time><span>Giờ làm việc đã xếp · Giờ Việt Nam</span></div></div>}
+    {formatTaskTime(task, intlLocales[locale]) && <div className={"task-reader-schedule" + (deadline ? " is-urgent" : "")}><CalendarDays size={19} /><div><time dateTime={task.scheduledAt}>{formatTaskTime(task, intlLocales[locale])}</time><span>{task.scheduleType === "appointment" ? t.common.appointment : t.common.deadline} · {t.common.vietnamTime}</span></div>{deadline && <span className="task-status urgent"><Clock3 size={13} />{deadline === "overdue" ? k.overdue : k.dueSoon}</span>}</div>}
+    {task.workSlot && <div className="task-reader-schedule"><Clock3 size={19} /><div><time dateTime={task.workSlot.startsAt}>{formatWorkSlot(task.workSlot, intlLocales[locale])}</time><span>{k.workSlot} · {t.common.vietnamTime}</span></div></div>}
     {task.detail && <p className="task-reader-description">{task.detail}</p>}
-    <div className="task-reader-messages" aria-label="Tin nhắn nguồn">{evidence.map((message) => <article key={message.id}>
-      <div className="task-message-author"><span className="task-sender-avatar">{message.sender.split(/\s+/).slice(-2).map((word) => word[0]).join("")}</span><div><strong>{message.sender}</strong><span><AppIcon app={{ id: message.channel, name: taskSourceName(message.channel) }} />{taskSourceName(message.channel)}<span>· {message.context}</span></span></div><time>{message.time}</time></div>
+    <div className="task-reader-messages" aria-label={k.sourceMessages}>{evidence.map((message) => <article key={message.id}>
+      <div className="task-message-author"><span className="task-sender-avatar">{message.sender.split(/\s+/).slice(-2).map((word) => word[0]).join("")}</span><div><strong>{message.sender}</strong><span><AppIcon app={{ id: message.channel, name: sourceName(message.channel) }} />{sourceName(message.channel)}<span>· {message.context}</span></span></div><time>{message.time}</time></div>
       {message.conversation?.length ? message.conversation.map((turn) => <blockquote className={turn.outgoing ? "is-outgoing" : ""} key={turn.id}><span>{turn.sender} · {turn.time}</span><p>{turn.text}</p></blockquote>) : <blockquote><p>{message.body}</p></blockquote>}
     </article>)}</div>
-    {task.draft && !done && <form className="task-reader-draft" onSubmit={approve}><label htmlFor={"task-draft-" + task.id}><Sparkles size={15} />Bản nháp phản hồi</label><textarea id={"task-draft-" + task.id} name="draft" rows={4} required defaultValue={task.draft} /><p className="form-hint">Duyệt bản nháp sẽ hoàn thành tác vụ. Tin nhắn chưa được gửi.</p><button className="task-complete-button" type="submit"><Check size={17} />Duyệt và hoàn thành</button></form>}
-    {(!task.draft || done) && <button className="task-complete-button" onClick={() => onToggle(task)}><Check size={17} />{done ? "Mở lại tác vụ" : "Đánh dấu hoàn thành"}</button>}
+    {task.draft && !done && <form className="task-reader-draft" onSubmit={approve}><label htmlFor={"task-draft-" + task.id}><Sparkles size={15} />{k.draftLabel}</label><textarea id={"task-draft-" + task.id} name="draft" rows={4} required defaultValue={task.draft} /><p className="form-hint">{k.draftHint}</p><button className="task-complete-button" type="submit"><Check size={17} />{k.approveAndComplete}</button></form>}
+    {(!task.draft || done) && <button className="task-complete-button" onClick={() => onToggle(task)}><Check size={17} />{done ? k.reopen : t.common.markDone}</button>}
   </div>;
 }
 
@@ -58,6 +65,8 @@ export function TaskSchedulePreview({ tasks, allowedAiChannels, initialNow, onAp
   initialNow: number;
   onApply: (entries: TaskPlanEntry[]) => boolean;
 }) {
+  const { t, locale } = useI18n();
+  const p = t.schedule;
   const [now, setNow] = useState(initialNow);
   const [start, setStart] = useState("08:00");
   const [end, setEnd] = useState("18:00");
@@ -66,7 +75,7 @@ export function TaskSchedulePreview({ tasks, allowedAiChannels, initialNow, onAp
   const [result, setResult] = useState<{ request: string; attempt: number; advice?: TaskScheduleAdvice[]; error?: string }>();
   const aiTasks = tasks.filter(task => {
     if (task.scheduleType === "appointment" && taskTime(task) !== null) return false;
-    if (task.from === "Cá nhân") return true;
+    if (task.from === personalTaskSource) return true;
     const source = task.from.toLowerCase();
     const channel = source === "email" ? "gmail" : source === "jira cloud" ? "jira" : source;
     return isOAuthChannel(channel) && allowedAiChannels.includes(channel);
@@ -94,10 +103,11 @@ export function TaskSchedulePreview({ tasks, allowedAiChannels, initialNow, onAp
           signal: controller.signal,
         });
         const payload: { advice?: TaskScheduleAdvice[]; error?: string } = await response.json();
-        if (!response.ok || !Array.isArray(payload.advice) || !payload.advice.length) throw new Error(payload.error || "Life AI chưa soạn được lịch.");
+        if (!response.ok || !Array.isArray(payload.advice) || !payload.advice.length) throw new Error(payload.error ?? "");
         if (!controller.signal.aborted) setResult({ request, attempt, advice: payload.advice });
       } catch (error) {
-        if (!controller.signal.aborted) setResult({ request, attempt, error: error instanceof Error ? error.message : "Life AI chưa soạn được lịch." });
+        // An empty error means the server gave no reason; the fallback text is chosen when rendering.
+        if (!controller.signal.aborted) setResult({ request, attempt, error: error instanceof Error ? error.message : "" });
       }
     }
     void requestAdvice();
@@ -111,43 +121,43 @@ export function TaskSchedulePreview({ tasks, allowedAiChannels, initialNow, onAp
   function apply(currentTime: number) {
     if (proposed.some(entry => Date.parse(entry.slot.startsAt) < currentTime)) {
       setNow(currentTime);
-      setFeedback("Giờ bắt đầu đã qua. Lịch đã cập nhật, bạn xem lại trước khi áp dụng.");
+      setFeedback(p.startPassed);
       return;
     }
-    if (!onApply(proposed)) setFeedback("Chưa lưu được lịch. Bạn kiểm tra đề xuất rồi thử lại.");
+    if (!onApply(proposed)) setFeedback(p.saveFailed);
   }
 
   return <section className="task-plan">
-    <p className="dialog-copy">Life AI ước lượng và ưu tiên công việc, kể cả tác vụ chưa có giờ. Lịch đề xuất dùng các khoảng trống trong {planningDays} ngày tới.</p>
-    <div className="task-plan-hours" role="group" aria-label="Khung làm việc hằng ngày, giờ Việt Nam">
-      <label>Giờ bắt đầu<input type="time" value={start} onChange={event => { setStart(event.target.value); setFeedback(""); }} /></label>
-      <label>Giờ kết thúc<input type="time" value={end} onChange={event => { setEnd(event.target.value); setFeedback(""); }} /></label>
-      <span>Giờ Việt Nam</span>
+    <p className="dialog-copy">{fmt(p.lead, { days: planningDays })}</p>
+    <div className="task-plan-hours" role="group" aria-label={p.hoursLabel}>
+      <label>{p.startTime}<input type="time" value={start} onChange={event => { setStart(event.target.value); setFeedback(""); }} /></label>
+      <label>{p.endTime}<input type="time" value={end} onChange={event => { setEnd(event.target.value); setFeedback(""); }} /></label>
+      <span>{t.common.vietnamTime}</span>
     </div>
-    {!plan.validHours && <p className="form-error" role="alert">Khung làm việc cần kéo dài ít nhất 15 phút và kết thúc trong cùng ngày.</p>}
-    {pending && <p className="task-import-feedback" role="status"><LoaderCircle size={15} className="is-spinning" aria-hidden="true" /> Life AI đang soạn lịch…</p>}
-    {ai?.error && <div className="task-import-feedback" role="status">
-      {ai.error} Bên dưới là lịch xếp theo hạn và thời lượng ước tính của app.
-      <button className="text-button" type="button" onClick={() => setAttempt(attempt + 1)}>Thử lại với AI</button>
+    {!plan.validHours && <p className="form-error" role="alert">{p.invalidHours}</p>}
+    {pending && <p className="task-import-feedback" role="status"><LoaderCircle size={15} className="is-spinning" aria-hidden="true" /> {p.composing}</p>}
+    {ai?.error !== undefined && <div className="task-import-feedback" role="status">
+      {ai.error || p.aiFailed} {p.fallbackNote}
+      <button className="text-button" type="button" onClick={() => setAttempt(attempt + 1)}>{p.retryWithAi}</button>
     </div>}
-    {ai?.advice && <p className="form-hint" role="status">Life AI đã phân tích {ai.advice.length} tác vụ.</p>}
-    {!request && proposed.length > 0 && <p className="form-hint">Đang xếp theo hạn và thời lượng ước tính của app. Bật Quyền AI cho kênh nguồn để AI phân tích tác vụ từ kênh đó.</p>}
+    {ai?.advice && <p className="form-hint" role="status">{plural(p.analyzed, ai.advice.length)}</p>}
+    {!request && proposed.length > 0 && <p className="form-hint">{p.localOrder}</p>}
     {feedback && <p role="status" className="form-hint">{feedback}</p>}
-    {displayedEntries.length > 0 && <ul className="task-plan-entries" aria-label="Lịch đề xuất">
+    {displayedEntries.length > 0 && <ul className="task-plan-entries" aria-label={p.proposedLabel}>
       {displayedEntries.map(({ task, slot, kind, conflict, late }) => <li key={task.id}>
-        <time dateTime={slot.startsAt}>{formatWorkSlot(slot)}</time>
+        <time dateTime={slot.startsAt}>{formatWorkSlot(slot, intlLocales[locale])}</time>
         <div><strong>{task.title}</strong><small>
-          {kind === "appointment" ? "Lịch hẹn cố định" : kind === "saved" ? "Đã xếp" : `Đề xuất · ${(Date.parse(slot.endsAt) - Date.parse(slot.startsAt)) / 60_000} phút`}
-          {late && <span> · Sau hạn hoàn thành</span>}{conflict && <span> · Trùng lịch hẹn</span>}
+          {kind === "appointment" ? p.fixedAppointment : kind === "saved" ? p.saved : fmt(p.proposed, { minutes: (Date.parse(slot.endsAt) - Date.parse(slot.startsAt)) / 60_000 })}
+          {late && <span> · {p.late}</span>}{conflict && <span> · {p.conflict}</span>}
         </small></div>
       </li>)}
     </ul>}
     {!pending && plan.validHours && plan.unscheduled.length > 0 && <div className="task-plan-unplaced">
-      <p>Chưa đủ thời gian cho {plan.unscheduled.length} tác vụ trong khung giờ này.</p>
+      <p>{plural(p.unplaced, plan.unscheduled.length)}</p>
       <ul>{plan.unscheduled.map(task => <li key={task.id}>{task.title}</li>)}</ul>
     </div>}
-    {!pending && plan.validHours && !plan.entries.length && !plan.unscheduled.length && <p className="empty">Chưa có tác vụ cần xếp lịch.</p>}
-    {!pending && plan.validHours && proposed.length > 0 && <button type="button" className="primary-button dialog-action" onClick={() => apply(Date.now())}><Check size={16} /> Áp dụng lịch</button>}
+    {!pending && plan.validHours && !plan.entries.length && !plan.unscheduled.length && <p className="empty">{p.nothing}</p>}
+    {!pending && plan.validHours && proposed.length > 0 && <button type="button" className="primary-button dialog-action" onClick={() => apply(Date.now())}><Check size={16} /> {p.apply}</button>}
   </section>;
 }
 
@@ -168,6 +178,8 @@ type Props = {
 };
 
 export function TaskWorkspace({ tasks, liveMessages, completed, now, filter, onFilter, onNew, onImport, onSchedule, importing, feedback, onToggle, onApprove }: Props) {
+  const { t, locale } = useI18n();
+  const k = t.tasks;
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [mobileDetail, setMobileDetail] = useState(false);
   const openTasks = tasks.filter((task) => !completed.includes(task.id));
@@ -189,32 +201,32 @@ export function TaskWorkspace({ tasks, liveMessages, completed, now, filter, onF
   }
   return <section className={"task-canvas" + (mobileDetail && selected ? " task-mobile-detail-open" : "")} aria-labelledby="task-page-title">
     <header className="view-heading task-page-heading">
-      <h1 id="task-page-title">Tác vụ</h1>
+      <h1 id="task-page-title">{k.title}</h1>
       <div className="task-page-actions">
-        <button className="primary-button task-new-button" onClick={onNew}><Plus size={17} />Thêm tác vụ</button>
-        <button className="primary-button task-new-button" onClick={onSchedule}><CalendarDays size={17} />Soạn lịch</button>
+        <button className="primary-button task-new-button" onClick={onNew}><Plus size={17} />{k.add}</button>
+        <button className="primary-button task-new-button" onClick={onSchedule}><CalendarDays size={17} />{k.compose}</button>
         <button className="primary-button" onClick={onImport} disabled={importing}>
           {importing ? <LoaderCircle size={17} className="is-spinning" aria-hidden="true" /> : <Sparkles size={17} aria-hidden="true" />}
-          Tạo tác vụ từ hộp thư
+          {k.importFromInbox}
         </button>
       </div>
     </header>
-    {importing && <p className="task-import-feedback" role="status">Life AI đang đọc hộp thư và tìm việc cần làm…</p>}
+    {importing && <p className="task-import-feedback" role="status">{k.importing}</p>}
     {feedback && <p className={"task-import-feedback" + (feedback.error ? " is-error" : "")} role={feedback.error ? "alert" : "status"}>{feedback.text}</p>}
     <div className="unified-inbox task-desk">
-      <section className="task-index" aria-label="Danh sách tác vụ">
-        <div className="task-index-toolbar"><div className="unified-tabs task-tabs" role="group" aria-label="Lọc tác vụ"><button aria-pressed={filter === "open"} onClick={() => { onFilter("open"); setMobileDetail(false); }}>Cần làm<span>{openTasks.length}</span></button><button aria-pressed={filter === "done"} onClick={() => { onFilter("done"); setMobileDetail(false); }}>Đã hoàn thành<span>{doneCount}</span></button></div></div>
+      <section className="task-index" aria-label={k.listLabel}>
+        <div className="task-index-toolbar"><div className="unified-tabs task-tabs" role="group" aria-label={k.filterLabel}><button aria-pressed={filter === "open"} onClick={() => { onFilter("open"); setMobileDetail(false); }}>{k.open}<span>{openTasks.length}</span></button><button aria-pressed={filter === "done"} onClick={() => { onFilter("done"); setMobileDetail(false); }}>{k.completed}<span>{doneCount}</span></button></div></div>
         <ul className="task-rows">{list.map((task) => {
           const state = states.get(task.id)!;
           const done = completed.includes(task.id);
           const time = displayedTime(task);
-          const hour = time === null ? null : new Intl.DateTimeFormat("vi-VN", { timeZone: "Asia/Ho_Chi_Minh", hour: "2-digit", minute: "2-digit" }).format(time);
-          const date = time === null ? null : new Intl.DateTimeFormat("vi-VN", { timeZone: "Asia/Ho_Chi_Minh", day: "2-digit", month: "2-digit" }).format(time);
+          const hour = time === null ? null : new Intl.DateTimeFormat(intlLocales[locale], { timeZone: "Asia/Ho_Chi_Minh", hour: "2-digit", minute: "2-digit" }).format(time);
+          const date = time === null ? null : new Intl.DateTimeFormat(intlLocales[locale], { timeZone: "Asia/Ho_Chi_Minh", day: "2-digit", month: "2-digit" }).format(time);
           const rowClass = `task-row${selected?.id === task.id ? " is-selected" : ""}${done ? " is-done" : ""}`;
           return <li key={task.id} className={rowClass}>
-            <button className="task-checkbox" aria-label={(done ? "Mở lại " : "Hoàn thành ") + task.title} onClick={() => toggle(task)}>{done && <Check size={14} />}</button>
+            <button className="task-checkbox" aria-label={fmt(done ? k.reopenTask : k.completeTask, { title: task.title })} onClick={() => toggle(task)}>{done && <Check size={14} />}</button>
             <button className="task-row-open" aria-pressed={selected?.id === task.id} onClick={() => selectTask(task)}>
-              <span className="task-row-body"><strong>{task.title}</strong><span className="task-row-meta"><AppIcon app={{ id: task.from, name: taskSourceName(task.from) }} />{taskSourceName(task.from)}{state.conflict && <span className="task-status conflict"><TriangleAlert size={12} />Trùng lịch</span>}{state.deadline && <span className="task-status urgent"><Clock3 size={12} />{state.deadline === "overdue" ? "Quá hạn" : "Sắp đến hạn"}</span>}{task.draft && <Sparkles size={12} aria-label="Có bản nháp" />}</span></span>
+              <span className="task-row-body"><strong>{task.title}</strong><span className="task-row-meta"><AppIcon app={{ id: task.from, name: taskSourceName(task.from, k.personalSource) }} />{taskSourceName(task.from, k.personalSource)}{state.conflict && <span className="task-status conflict"><TriangleAlert size={12} />{k.conflict}</span>}{state.deadline && <span className="task-status urgent"><Clock3 size={12} />{state.deadline === "overdue" ? k.overdue : k.dueSoon}</span>}{task.draft && <Sparkles size={12} aria-label={k.hasDraft} />}</span></span>
               {hour && <span className="task-row-time"><time dateTime={task.workSlot?.startsAt ?? task.scheduledAt}>{hour}</time><span>{date}</span></span>}
               <ChevronRight size={16} className="task-row-chevron" />
             </button>
@@ -222,12 +234,12 @@ export function TaskWorkspace({ tasks, liveMessages, completed, now, filter, onF
         })}</ul>
         {!list.length && <div className="task-empty">
           {tasks.length ? <CheckCheck size={32} aria-hidden="true" /> : <ListTodo size={32} aria-hidden="true" />}
-          <h2>{filter === "done" ? "Chưa có việc hoàn thành" : tasks.length ? "Mọi việc đã xong" : "Chưa có tác vụ"}</h2>
-          <p>{filter === "done" ? "Tác vụ hoàn thành sẽ được lưu ở đây." : tasks.length ? "Bạn đã hoàn thành tất cả tác vụ." : "Dùng Life AI để tìm việc cần làm trong hộp thư, hoặc tự thêm tác vụ."}</p>
+          <h2>{filter === "done" ? k.emptyDoneTitle : tasks.length ? k.emptyAllDoneTitle : k.emptyNoneTitle}</h2>
+          <p>{filter === "done" ? k.emptyDoneBody : tasks.length ? k.emptyAllDoneBody : k.emptyNoneBody}</p>
         </div>}
-        <div className="task-index-footer"><span>{list.length} tác vụ</span><span><CheckCheck size={14} />{percent}% hoàn thành</span></div>
+        <div className="task-index-footer"><span>{plural(k.count, list.length)}</span><span><CheckCheck size={14} />{fmt(k.percentDone, { percent })}</span></div>
       </section>
-      <aside className="task-inspector" aria-label="Chi tiết tác vụ"><button className="task-mobile-back" onClick={() => setMobileDetail(false)}><ArrowLeft size={16} />Danh sách tác vụ</button>{selected ? <TaskDetail task={selected} liveMessages={liveMessages} done={completed.includes(selected.id)} now={now} onToggle={toggle} onApprove={(task, draft) => { onApprove(task, draft); setMobileDetail(false); }} /> : <div className="task-inspector-empty"><ListTodo size={34} /><p>Chi tiết tác vụ sẽ hiện ở đây.</p></div>}</aside>
+      <aside className="task-inspector" aria-label={k.detailLabel}><button className="task-mobile-back" onClick={() => setMobileDetail(false)}><ArrowLeft size={16} />{k.backToList}</button>{selected ? <TaskDetail task={selected} liveMessages={liveMessages} done={completed.includes(selected.id)} now={now} onToggle={toggle} onApprove={(task, draft) => { onApprove(task, draft); setMobileDetail(false); }} /> : <div className="task-inspector-empty"><ListTodo size={34} /><p>{k.detailEmpty}</p></div>}</aside>
     </div>
   </section>;
 }

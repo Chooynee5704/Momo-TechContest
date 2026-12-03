@@ -3,8 +3,11 @@
 import { useEffect, useId, useRef, useState } from "react";
 import { Copy, LoaderCircle, Sparkles } from "lucide-react";
 import type { ChannelId } from "@/lib/connectors/types";
+import { useI18n } from "@/lib/i18n/client";
 
 export function EmailDraft({ messageId, allowedLiveChannels }: { messageId: string; allowedLiveChannels: ChannelId[] }) {
+  const { t } = useI18n();
+  const d = t.emailDraft;
   const draftId = useId();
   const request = useRef<AbortController | null>(null);
   const [draft, setDraft] = useState<string | null>(null);
@@ -29,10 +32,10 @@ export function EmailDraft({ messageId, allowedLiveChannels }: { messageId: stri
         signal: controller.signal,
       });
       const result = await response.json();
-      if (!response.ok || typeof result.draft !== "string") throw new Error(result.error || "Không tạo được bản nháp.");
+      if (!response.ok || typeof result.draft !== "string") throw new Error(result.error || d.failed);
       if (!controller.signal.aborted) setDraft(result.draft);
     } catch (err) {
-      if (!controller.signal.aborted) setError(err instanceof Error ? err.message : "Không tạo được bản nháp.");
+      if (!controller.signal.aborted) setError(err instanceof Error ? err.message : d.failed);
     } finally {
       request.current = null;
       if (!controller.signal.aborted) setPending(false);
@@ -46,22 +49,22 @@ export function EmailDraft({ messageId, allowedLiveChannels }: { messageId: stri
       setCopied(true);
       setError("");
     } catch {
-      setError("Bạn có thể chọn và sao chép nội dung trong ô bản nháp.");
+      setError(d.copyFallback);
     }
   }
 
-  return <section className="email-draft" aria-label="Soạn bản nháp trả lời" aria-busy={pending}>
+  return <section className="email-draft" aria-label={d.label} aria-busy={pending}>
     {draft === null && <button type="button" className="primary-button" onClick={generate} disabled={pending}>
       {pending ? <LoaderCircle size={16} className="is-spinning" aria-hidden="true" /> : <Sparkles size={16} aria-hidden="true" />}
-      {pending ? "Đang soạn nháp…" : "Soạn nháp với AI"}
+      {pending ? d.composing : d.compose}
     </button>}
-    {pending && <span role="status" className="form-hint">Life AI đang đọc email để soạn câu trả lời.</span>}
+    {pending && <span role="status" className="form-hint">{d.reading}</span>}
     {draft !== null && <>
-      <label className="form-label" htmlFor={draftId}>Bản nháp trả lời</label>
+      <label className="form-label" htmlFor={draftId}>{d.draftLabel}</label>
       <textarea id={draftId} rows={6} value={draft} onChange={event => { setDraft(event.target.value); setCopied(false); }} />
       <div className="email-draft-actions">
-        <button type="button" className="primary-button" onClick={copy} disabled={!draft.trim()}><Copy size={16} aria-hidden="true" /> Sao chép bản nháp</button>
-        <span role="status" className="form-hint">{copied ? "Đã sao chép bản nháp." : "Bản nháp đang chờ bạn kiểm tra."}</span>
+        <button type="button" className="primary-button" onClick={copy} disabled={!draft.trim()}><Copy size={16} aria-hidden="true" /> {d.copy}</button>
+        <span role="status" className="form-hint">{copied ? d.copied : d.pendingReview}</span>
       </div>
     </>}
     {error && <p className="form-error" role="alert">{error}</p>}

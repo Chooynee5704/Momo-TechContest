@@ -7,6 +7,7 @@
   background: var(--surface);
 }
 .entry-main { display: grid; grid-template-rows: auto 1fr; min-width: 0; padding: 32px clamp(24px, 5.2vw, 80px); }
+.entry-top { display: flex; align-items: center; justify-content: space-between; gap: 16px; }
 .entry-brand { display: flex; align-items: center; gap: 12px; color: var(--ink); font-size: 22px; font-weight: 700; letter-spacing: -.04em; }
 .entry-content { align-self: center; width: min(100%, 408px); margin-inline: auto; padding-block: 32px; }
 .entry-heading { margin-bottom: 24px; }

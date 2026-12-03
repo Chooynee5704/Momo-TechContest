@@ -1,5 +1,7 @@
 import { sanitizeEmailHtml } from "@/lib/email-html";
 import { parseSenderHeader, stripHtml } from "./crypto";
+import { PLACEHOLDERS } from "./placeholders";
+import { SyncError } from "./sync-error";
 import { ensureFreshAccessToken } from "./token-manager";
 import type { ConnectedAccount, Connector, SyncResult, UnifiedMessage } from "./types";
 
@@ -73,7 +75,7 @@ export function mapGmailMessage(userId: string, mail: GmailRawMessage): UnifiedM
     channel: "gmail",
     externalId: mail.id,
     threadId: mail.threadId || mail.id,
-    threadTitle: header("Subject") || "Không có tiêu đề",
+    threadTitle: header("Subject") || PLACEHOLDERS.noSubject,
     layout: "email",
     senderName: sender.name,
     senderAddress: sender.address,
@@ -121,7 +123,7 @@ export const gmailConnector: Connector = {
         needsFullSync = true;
         nextCursor = null;
       } else if (!historyRes.data) {
-        throw new Error(`Gmail history.list lỗi HTTP ${historyRes.status}`);
+        throw new SyncError("httpError", { api: "Gmail history.list", status: historyRes.status });
       } else {
         nextCursor = maxNumericString(nextCursor, typeof historyRes.data.historyId === "string" ? historyRes.data.historyId : undefined);
         const historyItems = Array.isArray(historyRes.data.history)
@@ -141,7 +143,7 @@ export const gmailConnector: Connector = {
       const listUrl = "https://gmail.googleapis.com/gmail/v1/users/me/messages?q=newer_than:7d&maxResults=100";
       const listRes = await fetchJson(listUrl);
       if (!listRes.data) {
-        throw new Error(`Gmail messages.list lỗi HTTP ${listRes.status}`);
+        throw new SyncError("httpError", { api: "Gmail messages.list", status: listRes.status });
       }
       const items = Array.isArray(listRes.data.messages) ? (listRes.data.messages as Array<{ id?: string }>) : [];
       messageIds = items.map((item) => item.id).filter((id): id is string => typeof id === "string").slice(0, 100);

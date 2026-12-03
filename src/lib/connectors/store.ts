@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { appDb } from "@/lib/db";
 import { jiraPrivacyFingerprint } from "./crypto";
+import { SyncError } from "./sync-error";
 import type { ChannelId, ConnectedAccount, SyncResult, SyncState, UnifiedMessage, WorkItemMeta } from "./types";
 
 function mapAccountRow(row: Record<string, unknown>): ConnectedAccount {
@@ -241,7 +242,7 @@ export async function upsertMessages(messages: UnifiedMessage[], options?: {
     return [thread, { pairs, fingerprints: JSON.stringify(pairs.map(([, fingerprint]) => fingerprint)) }];
   }));
   if (jiraPrivacy && (!connectionId || [...subjects.values()].some(subject => !subject.pairs.length))) {
-    throw new Error("Thiếu thông tin báo cáo dữ liệu Jira.");
+    throw new SyncError("jiraPrivacyMissing");
   }
   const statements = messages.map(m => ({ sql, args: [
       `${m.userId}:${m.id}`,

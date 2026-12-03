@@ -3,6 +3,7 @@
 import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { authenticate, endSession, getUser, registerUser, saveChannels, saveProviderAttempt, startSession } from "@/lib/accounts";
+import { getServerDictionary } from "@/lib/i18n/server";
 
 import { createAuthorization, isOAuthProvider, providerConfig } from "@/lib/provider-oauth";
 import { isProvider, type ProviderId } from "./connect/providers";
@@ -19,21 +20,22 @@ export async function submitAccount(mode: "login" | "register", _state: FormStat
   const email = text(data, "email").trim().toLowerCase();
   const password = text(data, "password");
   const name = text(data, "name").trim();
-  if (email.length > 254 || !emailPattern.test(email)) return { error: "Nhập địa chỉ email hợp lệ." };
-  if (!password || password.length > 128) return { error: "Nhập mật khẩu từ 1 đến 128 ký tự." };
+  const { account: t } = await getServerDictionary();
+  if (email.length > 254 || !emailPattern.test(email)) return { error: t.invalidEmail };
+  if (!password || password.length > 128) return { error: t.invalidPassword };
 
   let id: string | null;
   let nextPage = "/connect";
   if (mode === "register") {
-    if (!name || name.length > 80) return { error: "Nhập tên từ 1 đến 80 ký tự." };
-    if (password.length < 8) return { error: "Tạo mật khẩu có ít nhất 8 ký tự." };
+    if (!name || name.length > 80) return { error: t.invalidName };
+    if (password.length < 8) return { error: t.shortPassword };
     id = await registerUser(name, email, password);
-    if (!id) return { error: "Email này đã có tài khoản. Hãy đăng nhập." };
+    if (!id) return { error: t.emailTaken };
   } else {
     const result = await authenticate(email, password);
-    if (result.limited) return { error: "Bạn đã thử quá nhiều lần. Hãy thử lại sau 15 phút." };
+    if (result.limited) return { error: t.rateLimited };
     id = result.id ?? null;
-    if (!id) return { error: "Email hoặc mật khẩu chưa đúng." };
+    if (!id) return { error: t.wrongCredentials };
     if (result.hasOpenedWorkspace) nextPage = "/";
   }
 

@@ -10,6 +10,9 @@ import type { InboxData } from "./inbox-data";
 import type { AssistantAnswer } from "@/lib/inbox-assistant";
 import { maxAssistantRequestBytes } from "@/lib/inbox-assistant";
 import type { ChannelId, ConfluenceCitation } from "@/lib/connectors/types";
+import { useI18n } from "@/lib/i18n/client";
+import { intlLocales } from "@/lib/i18n/config";
+import { plural } from "@/lib/i18n/format";
 import { AppIcon } from "./app-icon";
 
 function createId() {
@@ -75,6 +78,8 @@ export function InboxAssistant({
   storageKey: string;
   allowedLiveChannels?: ChannelId[];
 }) {
+  const { t, locale } = useI18n();
+  const a = t.assistant;
   const sessionKey = storageKey + ":live:" + [...allowedLiveChannels].sort().join(",");
   const saved = useSyncExternalStore(subscribe, () => snapshot(sessionKey), () => empty);
   const sessions = decode(saved);
@@ -102,7 +107,7 @@ export function InboxAssistant({
       window.dispatchEvent(new Event("life-ai-session"));
       return true;
     } catch {
-      setError("Không lưu được phiên chat trên trình duyệt. Hãy giải phóng dung lượng rồi thử lại.");
+      setError(a.saveFailed);
       return false;
     }
   }
@@ -112,7 +117,7 @@ export function InboxAssistant({
     const id = createId();
     update((value) => ({
       activeId: id,
-      items: [{ id, title: "Cuộc trò chuyện mới", updatedAt: Date.now(), turns: [] }, ...value.items].slice(0, 30),
+      items: [{ id, title: a.newSessionTitle, updatedAt: Date.now(), turns: [] }, ...value.items].slice(0, 30),
     }));
     followLatest.current = true;
     setDraft("");
@@ -191,7 +196,7 @@ export function InboxAssistant({
             throw new Error(event.message);
           }
         }
-        if (!done) throw new Error("Phản hồi bị gián đoạn. Bạn thử gửi lại câu hỏi nhé.");
+        if (!done) throw new Error(a.interrupted);
         result = {
           answer,
           sourceIds: done.sourceIds,
@@ -200,7 +205,7 @@ export function InboxAssistant({
         };
       } else {
         result = await response.json();
-        if (!response.ok) throw new Error(result.error || "Không thể kết nối trợ lý.");
+        if (!response.ok) throw new Error(result.error || a.connectFailed);
       }
       if (controller.signal.aborted) return;
       const stored = update((value) => ({
@@ -230,7 +235,7 @@ export function InboxAssistant({
         if (result.sourceIds[0]) onSource(result.sourceIds[0]);
       }
     } catch (err) {
-      if (!controller.signal.aborted) setError(err instanceof Error ? err.message : "Không thể kết nối. Vui lòng thử lại.");
+      if (!controller.signal.aborted) setError(err instanceof Error ? err.message : a.requestFailed);
     } finally {
       request.current = null;
       setPending(false);
@@ -252,28 +257,28 @@ export function InboxAssistant({
         </span>
         <div>
           <h2 id="inbox-ai-title">Life AI</h2>
-          <p>Trợ lý cho hộp thư và tác vụ</p>
+          <p>{a.subtitle}</p>
         </div>
       </header>
       <div className="ai-session-toolbar">
         <button disabled={pending} aria-expanded={showHistory} onClick={() => setShowHistory(!showHistory)}>
           <History size={15} />
-          Lịch sử<span>{sessions.items.length}</span>
+          {a.history}<span>{sessions.items.length}</span>
         </button>
         <button disabled={pending} onClick={newSession}>
           <Plus size={16} />
-          Chat mới
+          {a.newChat}
         </button>
       </div>
       {showHistory && (
         <div className="ai-session-history">
           <div>
-            <strong>Lịch sử trò chuyện</strong>
-            <button aria-label="Đóng lịch sử" className="icon-button" onClick={() => setShowHistory(false)}>
+            <strong>{a.historyTitle}</strong>
+            <button aria-label={a.closeHistory} className="icon-button" onClick={() => setShowHistory(false)}>
               <X size={16} />
             </button>
           </div>
-          {!sessions.items.length && <p>Chưa có phiên chat nào. Bắt đầu bằng một câu hỏi bên dưới.</p>}
+          {!sessions.items.length && <p>{a.noSessions}</p>}
           {sessions.items.map((s) => (
             <button
               key={s.id}
@@ -292,7 +297,7 @@ export function InboxAssistant({
               <span>
                 <strong>{s.title}</strong>
                 <small>
-                  {s.turns.length} tin nhắn · {new Date(s.updatedAt).toLocaleDateString("vi-VN")}
+                  {plural(a.sessionMeta, s.turns.length, { date: new Date(s.updatedAt).toLocaleDateString(intlLocales[locale]) })}
                 </small>
               </span>
               <ArrowUpRight size={14} />
@@ -300,7 +305,7 @@ export function InboxAssistant({
           ))}
         </div>
       )}
-      <div className="inbox-ai-history" ref={history} role="log" aria-label="Hội thoại với Life AI" aria-live="polite"
+      <div className="inbox-ai-history" ref={history} role="log" aria-label={a.logLabel} aria-live="polite"
         onScroll={({ currentTarget: log }) => { followLatest.current = log.scrollHeight - log.scrollTop - log.clientHeight < 48; }}>
         {!turns.length && (
           <div className="inbox-ai-welcome">
@@ -308,19 +313,15 @@ export function InboxAssistant({
               <Sparkles size={34} />
             </span>
             <h3>
-              Mọi tin nhắn.
+              {a.welcomeLine1}
               <br />
-              Một câu trả lời.
+              {a.welcomeLine2}
             </h3>
             <p>
-              Tìm lại thông tin, tra cứu tài liệu Confluence, xem tác vụ Jira và biết điều gì cần chú ý. Tin nhắn liên quan sẽ được mở ngay bên cạnh.
+              {a.welcomeBody}
             </p>
             <div className="ai-suggestions">
-              {[
-                "Tóm tắt hộp thư hôm nay",
-                "Linh hẹn mình lúc mấy giờ?",
-                "Có những việc nào cần làm?",
-              ].map((text) => (
+              {a.suggestions.map((text) => (
                 <button key={text} disabled={pending} onClick={() => void ask(text)}>
                   {text}
                   <ArrowUpRight size={15} />
@@ -340,7 +341,7 @@ export function InboxAssistant({
             {turn.role === "assistant" && turn.mode === "ai" ? <AnswerMarkdown text={turn.text} /> : <p>{turn.text}</p>}
             {!!turn.sourceIds?.length && (
               <div className="ai-sources">
-                <span>Tin nhắn liên quan</span>
+                <span>{a.relatedMessages}</span>
                 {turn.sourceIds.map((id) => {
                   const message = data.messages.find((m) => m.id === id);
                   const app = data.apps.find((a) => a.id === message?.appId);
@@ -359,7 +360,7 @@ export function InboxAssistant({
             )}
             {!!turn.confluenceCitations?.length && (
               <div className="ai-sources ai-confluence-sources">
-                <span>Tài liệu Confluence liên quan</span>
+                <span>{a.relatedDocs}</span>
                 {turn.confluenceCitations.map((doc) => (
                   <a
                     key={doc.id}
@@ -389,25 +390,25 @@ export function InboxAssistant({
         {pending && !draft && (
           <div className="ai-pending" role="status">
             <LoaderCircle size={16} className="is-spinning" />
-            Đang tìm trong hộp thư…
+            {a.searching}
           </div>
         )}
         {error && (
           <div className="ai-error" role="alert">
             <p>{error}</p>
-            <button onClick={() => void ask(retryQuestion, true)}>Thử lại</button>
+            <button onClick={() => void ask(retryQuestion, true)}>{t.common.retry}</button>
           </div>
         )}
       </div>
       <form className="ai-composer" onSubmit={submit}>
         <label htmlFor="ai-question" className="sr-only">
-          Hỏi về tin nhắn
+          {a.questionLabel}
         </label>
         <textarea
           id="ai-question"
           value={question}
           onChange={(event) => setQuestion(event.target.value)}
-          placeholder="Hỏi Life AI về tin nhắn hoặc tác vụ…"
+          placeholder={a.placeholder}
           maxLength={1500}
           rows={3}
           onKeyDown={(event) => {
@@ -417,14 +418,14 @@ export function InboxAssistant({
             }
           }}
         />
-        <button type="submit" aria-label="Gửi câu hỏi" disabled={pending || !question.trim()}>
+        <button type="submit" aria-label={a.send} disabled={pending || !question.trim()}>
           <Send size={18} />
         </button>
       </form>
       <p className="ai-scope">
-        {data.messages.length} tin nhắn · {activeAppsCount} nguồn AI
-        {data.apps.length > activeAppsCount ? ` (${data.apps.length - activeAppsCount} kênh đang tắt AI)` : ""}
-        <span>Enter để gửi · Shift + Enter xuống dòng</span>
+        {plural(a.scopeMessages, data.messages.length)} · {plural(a.scopeSources, activeAppsCount)}
+        {data.apps.length > activeAppsCount ? ` ${plural(a.scopeDisabled, data.apps.length - activeAppsCount)}` : ""}
+        <span>{a.shortcuts}</span>
       </p>
     </aside>
   );

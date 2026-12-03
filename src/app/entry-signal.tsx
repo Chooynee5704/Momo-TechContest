@@ -2,13 +2,16 @@
 
 import { Pause, Play } from "lucide-react";
 import { useState, type ReactNode } from "react";
+import { useI18n } from "@/lib/i18n/client";
 import { BrandMark } from "./brand-mark";
 import { Platform } from "./platform";
 
 const signals = ["Slack", "Email", "Outlook", "Jira"] as const;
 
 export function EntrySignal({ children }: { children?: ReactNode }) {
+  const { t } = useI18n();
   const [paused, setPaused] = useState(false);
+  const toggleLabel = paused ? t.entry.resumeEffect : t.entry.pauseEffect;
 
   return (
     <>
@@ -29,9 +32,9 @@ export function EntrySignal({ children }: { children?: ReactNode }) {
         type="button"
         className="icon-button entry-signal-toggle"
         onClick={() => setPaused((value) => !value)}
-        aria-label={paused ? "Tiếp tục hiệu ứng" : "Tạm dừng hiệu ứng"}
+        aria-label={toggleLabel}
         aria-pressed={paused}
-        title={paused ? "Tiếp tục hiệu ứng" : "Tạm dừng hiệu ứng"}
+        title={toggleLabel}
       >
         {paused ? <Play size={17} aria-hidden="true" /> : <Pause size={17} aria-hidden="true" />}
       </button>}

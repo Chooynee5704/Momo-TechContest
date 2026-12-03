@@ -14,7 +14,7 @@ test("does not invent dates for vague deadlines or partial timestamps", () => {
   for (const time of [undefined, "17:00", "Hôm nay", "invalid", "2026-11-29", "2026-11-29T17:00"]) {
     const vague = task("vague", time, "deadline");
     assert.equal(taskTime(vague), null);
-    assert.equal(formatTaskTime(vague), null);
+    assert.equal(formatTaskTime(vague, "vi-VN"), null);
     assert.equal(deadlineState(vague, Date.now()), null);
     assert.deepEqual(conflictingTasks(vague, []), []);
   }
@@ -36,8 +36,10 @@ test("rescheduling, different dates, and deadlines do not cause false conflicts"
 test("Vietnamese times keep their timezone when edited", () => {
   const dated = task("dated", "2026-11-29T10:00:00Z");
   assert.equal(scheduleInputValue(dated), "2026-11-29T17:00");
-  assert.match(formatTaskTime(dated), /17:00/);
-  assert.match(formatTaskTime(dated), /29\/11\/2026/);
+  assert.match(formatTaskTime(dated, "vi-VN"), /17:00/);
+  assert.match(formatTaskTime(dated, "vi-VN"), /29\/11\/2026/);
+  assert.match(formatTaskTime(dated, "en-GB"), /29\/11\/2026/);
+  assert.match(formatTaskTime(dated, "en-GB"), /17:00/);
 });
 
 const at = clock => `2026-11-29T${clock}:00+07:00`;
@@ -55,7 +57,7 @@ test("places untimed tasks around fixed appointments and preserves deadline time
     ["meeting", Date.parse(at("08:30")), Date.parse(at("09:00")), "appointment"],
     ["untimed", Date.parse(at("09:00")), Date.parse(at("10:30")), "proposed"],
   ]);
-  assert.match(formatWorkSlot(entries[2].slot), /09:00–10:30$/);
+  assert.match(formatWorkSlot(entries[2].slot, "vi-VN"), /09:00–10:30$/);
   assert.equal(deadline.scheduledAt, at("09:30"));
   assert.equal(taskDuration(untimed), 90);
   assert.equal(taskDuration({ ...untimed, detail: "Mất khoảng 60 phút" }), 60);
@@ -73,7 +75,7 @@ test("uses AI order and duration for untimed tasks within working hours", () => 
     { id: "meeting", estimatedMinutes: 180 },
   ];
   const { entries } = planTasks([first, meeting, second, due], Date.parse(at("07:00")), workHours, advice);
-  assert.deepEqual(entries.map(({ task, slot, kind }) => [task.id, formatWorkSlot(slot).split(" · ")[1], kind]), [
+  assert.deepEqual(entries.map(({ task, slot, kind }) => [task.id, formatWorkSlot(slot, "vi-VN").split(" · ")[1], kind]), [
     ["due", "08:00–08:15", "proposed"],
     ["meeting", "09:00–09:30", "appointment"],
     ["second", "09:30–10:30", "proposed"],

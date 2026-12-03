@@ -2,17 +2,21 @@ import type { Metadata } from "next";
 import { redirect } from "next/navigation";
 import { getProviderConnections, getUser } from "@/lib/accounts";
 import { listSyncStates } from "@/lib/connectors/store";
+import { getDictionary } from "@/lib/i18n/server";
 import { providerConfig, visibleProviderIds } from "@/lib/provider-oauth";
 import { EntryShell } from "../entry-shell";
 import { ConnectForm } from "./connect-form";
 import { isProvider, type ProviderId } from "./providers";
 
-export const metadata: Metadata = { title: "Kết nối kênh | Life inbox" };
+export async function generateMetadata(): Promise<Metadata> {
+  return { title: (await getDictionary()).meta.connect };
+}
 
 export default async function ConnectPage({ searchParams }: { searchParams: Promise<{ outcome?: string }> }) {
   const user = await getUser();
   if (!user) redirect("/login");
   const { outcome } = await searchParams;
+  const { connect: t } = await getDictionary();
   const visibleProviders = visibleProviderIds();
   const status =
     outcome === "connected" ||
@@ -25,7 +29,7 @@ export default async function ConnectPage({ searchParams }: { searchParams: Prom
   const syncStates = await listSyncStates(user.id);
   const unavailable: Partial<Record<ProviderId, string>> = {};
   for (const id of visibleProviders) {
-    if (!providerConfig(id)) unavailable[id] = "Chưa cấu hình";
+    if (!providerConfig(id)) unavailable[id] = t.notConfigured;
   }
   const reconnectNeeded: ProviderId[] = [];
   for (const state of Object.values(syncStates)) {

@@ -1,5 +1,6 @@
 import type { InboxData } from "@/app/inbox-data";
 import type { ConfluenceCitation } from "@/lib/connectors/types";
+import type { ServerDictionary } from "@/lib/i18n/server-dictionaries/vi";
 
 export type AssistantAnswer = {
   answer: string;
@@ -10,16 +11,23 @@ export type AssistantAnswer = {
 export const maxAssistantRequestBytes = 20000;
 const normalize = (value: string) => value.normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/đ/g, "d").toLowerCase();
 
+// Questions may be asked in Vietnamese or English whatever the interface language, so both sets always apply.
+const stop = new Set([
+  "toi", "minh", "ban", "cac", "nhung", "tin", "nhan", "cho", "cua", "nay", "trong", "gi", "ve", "co", "nao", "da", "chua", "doc", "ai", "la", "o", "tren",
+  "the", "is", "are", "was", "of", "to", "in", "on", "at", "do", "did", "does", "me", "my", "and", "for", "from", "with", "about",
+  "what", "which", "who", "when", "any", "there", "have", "has", "message", "messages", "please", "show", "tell",
+]);
+
 export function answerFromInbox(
   question: string,
   data: InboxData,
+  text: ServerDictionary["localAnswer"],
   readIds: string[] = [],
   confluenceCitations: ConfluenceCitation[] = [],
 ): AssistantAnswer {
   const q = normalize(question);
-  const unread = /chua doc/.test(q);
-  const overview = /tom tat|tong hop|tong quan|hom nay|can lam/.test(q);
-  const stop = new Set(["toi", "minh", "ban", "cac", "nhung", "tin", "nhan", "cho", "cua", "nay", "trong", "gi", "ve", "co", "nao", "da", "chua", "doc", "ai", "la", "o", "tren"]);
+  const unread = /chua doc|unread/.test(q);
+  const overview = /tom tat|tong hop|tong quan|hom nay|can lam|summar|overview|today|to-?do/.test(q);
   const tokens = q.split(/[^a-z0-9]+/).filter(t => t.length > 1 && !stop.has(t));
   const ranked = data.messages.map(m => {
     const app = data.apps.find(a => a.id === m.appId);
@@ -31,15 +39,15 @@ export function answerFromInbox(
   const relevant = ranked.filter(item => (!namedPeople.length || namedPeople.includes(item.message.sender)) && (!namedApps.length || namedApps.includes(item.message.appId)) && (overview || unread || item.score > 0)).slice(0, 5).map(item => item.message);
 
   if (!relevant.length && !confluenceCitations.length) {
-    return { answer: "Mình chưa tìm thấy thông tin phù hợp trong hộp thư. Bạn thử hỏi tên người gửi, ứng dụng hoặc một từ khóa cụ thể nhé.", sourceIds: [], mode: "local" };
+    return { answer: text.notFound, sourceIds: [], mode: "local" };
   }
 
   const parts: string[] = [];
   if (relevant.length) {
-    parts.push(`${unread ? `Có ${relevant.length} cuộc trao đổi chưa đọc phù hợp` : overview ? "Đây là những nội dung đáng chú ý trong hộp thư" : "Mình tìm thấy các nội dung liên quan"}:\n\n${relevant.map(m => `${m.sender} · ${data.apps.find(a => a.id === m.appId)?.name ?? m.appId}\n${m.summary}`).join("\n\n")}`);
+    parts.push(`${unread ? text.unreadMatches.replace("{count}", String(relevant.length)) : overview ? text.overview : text.related}:\n\n${relevant.map(m => `${m.sender} · ${data.apps.find(a => a.id === m.appId)?.name ?? m.appId}\n${m.summary}`).join("\n\n")}`);
   }
   if (confluenceCitations.length) {
-    parts.push(`Tài liệu Confluence liên quan:\n${confluenceCitations.map(c => `• ${c.title}${c.excerpt ? ` — ${c.excerpt}` : ""}`).join("\n")}`);
+    parts.push(`${text.confluenceDocs}\n${confluenceCitations.map(c => `• ${c.title}${c.excerpt ? ` — ${c.excerpt}` : ""}`).join("\n")}`);
   }
 
   return {

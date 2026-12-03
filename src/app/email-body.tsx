@@ -2,6 +2,7 @@
 
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { buildEmailSrcDoc, shortenTrackingUrl } from "@/lib/email-html";
+import { useI18n } from "@/lib/i18n/client";
 
 const htmlCache = new Map<string, string>();
 
@@ -48,6 +49,7 @@ export function EmailBody({
   body: string;
   canFetchHtml?: boolean;
 }) {
+  const { t } = useI18n();
   const cached = htmlCache.get(messageId);
   const [bodyHtml, setBodyHtml] = useState<string>(cached ?? "");
   const [frameHeight, setFrameHeight] = useState<number>(320);
@@ -108,7 +110,7 @@ export function EmailBody({
       <div className="email-html-wrap">
         <iframe
           ref={iframeRef}
-          title="Nội dung email"
+          title={t.emailBody.frameTitle}
           className="email-html-frame"
           sandbox="allow-same-origin allow-popups allow-popups-to-escape-sandbox"
           srcDoc={srcDoc}

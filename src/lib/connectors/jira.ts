@@ -1,3 +1,5 @@
+import { PLACEHOLDERS } from "./placeholders";
+import { SyncError } from "./sync-error";
 import { ensureFreshAccessToken } from "./token-manager";
 import type {
   ConnectedAccount,
@@ -99,7 +101,7 @@ export function mapJiraIssueToMessages(
   const sourceUrl = `${baseUrl}/browse/${encodeURIComponent(issue.key)}`;
   const summary = f.summary?.trim() || issue.key;
   const threadTitle = `[${issue.key}] ${summary}`;
-  const status = f.status?.name ?? "Đang xử lý";
+  const status = f.status?.name ?? PLACEHOLDERS.jiraInProgress;
   const statusCategory = (f.status?.statusCategory?.key ?? "").toLowerCase();
   const priority = f.priority?.name ?? undefined;
   const dueDate = f.duedate ?? undefined;
@@ -110,7 +112,7 @@ export function mapJiraIssueToMessages(
   const rawComments = f.comment?.comments ?? [];
   const comments: WorkItemComment[] = rawComments.slice(-15).map((c) => ({
     id: c.id,
-    author: c.author?.displayName ?? "Thành viên Jira",
+    author: c.author?.displayName ?? PLACEHOLDERS.jiraMember,
     body: adfToPlainText(c.body),
     createdAt: new Date(c.created).toISOString(),
   }));
@@ -161,7 +163,7 @@ export function mapJiraIssueToMessages(
       threadId: issue.key,
       threadTitle,
       layout: "work-item",
-      senderName: comment.author?.displayName ?? "Thành viên Jira",
+      senderName: comment.author?.displayName ?? PLACEHOLDERS.jiraMember,
       senderAddress: comment.author?.emailAddress,
       bodyText: commentText,
       sentAt: new Date(comment.created).toISOString(),
@@ -240,7 +242,7 @@ export const jiraConnector: Connector = {
   async sync(account: ConnectedAccount, cursor: string | null): Promise<SyncResult> {
     const meta = parseAtlassianMeta(account.metaJson);
     if (!meta) {
-      throw new Error("Thiếu thông tin cloudId của Atlassian. Vui lòng kết nối lại Jira & Confluence.");
+      throw new SyncError("atlassianMissingCloudId");
     }
 
     const accessToken = await ensureFreshAccessToken(account);
@@ -268,7 +270,7 @@ export const jiraConnector: Connector = {
     }
 
     if (!currentAccountId || currentAccountId === "unknown" || !/^[a-z0-9:-]{1,128}$/i.test(currentAccountId)) {
-      throw new Error("Không xác định được tài khoản Jira để đồng bộ.");
+      throw new SyncError("jiraUnknownAccount");
     }
     const retrievedAt = Date.now();
     const jql = "(assignee = currentUser() OR watcher = currentUser()) AND updated >= -7d ORDER BY updated DESC";
@@ -286,7 +288,7 @@ export const jiraConnector: Connector = {
     });
 
     if (!res.ok) {
-      throw new Error(`Jira search API lỗi HTTP ${res.status}`);
+      throw new SyncError("httpError", { api: "Jira search API", status: res.status });
     }
 
     const data = (await res.json()) as { issues?: JiraRawIssue[] };

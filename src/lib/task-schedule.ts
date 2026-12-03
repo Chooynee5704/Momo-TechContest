@@ -25,9 +25,9 @@ export function conflictingTasks(task: Task, openTasks: Task[]): Task[] {
   });
 }
 
-export function formatTaskTime(task: Task): string | null {
+export function formatTaskTime(task: Task, intlLocale: string): string | null {
   const time = taskTime(task);
-  return time === null ? null : new Intl.DateTimeFormat("vi-VN", { timeZone: "Asia/Ho_Chi_Minh", hour: "2-digit", minute: "2-digit", day: "2-digit", month: "2-digit", year: "numeric" }).format(time);
+  return time === null ? null : new Intl.DateTimeFormat(intlLocale, { timeZone: "Asia/Ho_Chi_Minh", hour: "2-digit", minute: "2-digit", day: "2-digit", month: "2-digit", year: "numeric" }).format(time);
 }
 
 export function scheduleInputValue(task: Task): string {
@@ -42,24 +42,23 @@ const step = 15 * minute;
 export const planningDays = 14;
 export const maxAiScheduleTasks = 60;
 
-const vietnamDate = new Intl.DateTimeFormat("vi-VN", { timeZone: "Asia/Ho_Chi_Minh", day: "2-digit", month: "2-digit" });
-const vietnamTime = new Intl.DateTimeFormat("vi-VN", { timeZone: "Asia/Ho_Chi_Minh", hour: "2-digit", minute: "2-digit", hourCycle: "h23" });
-
-export function formatWorkSlot(slot: WorkSlot) {
+export function formatWorkSlot(slot: WorkSlot, intlLocale: string) {
+  const vietnamDate = new Intl.DateTimeFormat(intlLocale, { timeZone: "Asia/Ho_Chi_Minh", day: "2-digit", month: "2-digit" });
+  const vietnamTime = new Intl.DateTimeFormat(intlLocale, { timeZone: "Asia/Ho_Chi_Minh", hour: "2-digit", minute: "2-digit", hourCycle: "h23" });
   const start = new Date(slot.startsAt);
   return `${vietnamDate.format(start)} · ${vietnamTime.format(start)}–${vietnamTime.format(new Date(slot.endsAt))}`;
 }
 
 export function taskDuration(task: Task): number {
   const text = `${task.title} ${task.detail}`.toLocaleLowerCase("vi");
-  const stated = text.match(/(?:mất|khoảng|thời lượng|ước lượng|dự kiến|duration)\s*:?\s*(\d{1,3})\s*(phút|giờ|minutes?|hours?)(?!\p{L}|\s+(?:sáng|trưa|chiều|tối))/u);
-  const explicitMinutes = stated ? Number(stated[1]) * (/giờ|hour/.test(stated[2]) ? 60 : 1) : 0;
+  const stated = text.match(/(?:mất|khoảng|thời lượng|ước lượng|dự kiến|duration|takes|about|around|estimated)\s*:?\s*(\d{1,3})\s*(phút|giờ|minutes?|mins?|hours?|hrs?)(?!\p{L}|\s+(?:sáng|trưa|chiều|tối))/u);
+  const explicitMinutes = stated ? Number(stated[1]) * (/giờ|hour|hr/.test(stated[2]) ? 60 : 1) : 0;
   if (explicitMinutes > 0) return Math.min(180, Math.max(15, explicitMinutes));
   const estimate = task.estimatedMinutes;
   if (typeof estimate === "number" && Number.isInteger(estimate) && estimate >= 15 && estimate <= 180) return estimate;
   if (task.scheduleType === "appointment") return 30;
-  if (/(triển khai|phân tích|thiết kế|lập kế hoạch|viết báo cáo|nghiên cứu)/.test(text)) return 90;
-  if (/(xác nhận|trả lời|phản hồi|đặt lịch)/.test(text)) return 15;
+  if (/(triển khai|phân tích|thiết kế|lập kế hoạch|viết báo cáo|nghiên cứu|implement|deploy|analy[sz]e|design|plan|write (?:a |the )?report|research)/.test(text)) return 90;
+  if (/(xác nhận|trả lời|phản hồi|đặt lịch|confirm|reply|respond|schedule)/.test(text)) return 15;
   return 45;
 }
 

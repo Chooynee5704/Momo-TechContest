@@ -1,5 +1,7 @@
 import { createHmac } from "node:crypto";
 import { timingSafeEqualText } from "./crypto";
+import { PLACEHOLDERS } from "./placeholders";
+import { SyncError } from "./sync-error";
 import { findConnectedAccountForWebhook, insertMessagesIgnore } from "./store";
 import { ensureFreshAccessToken } from "./token-manager";
 import { WebhookAuthError } from "./zalo";
@@ -114,8 +116,8 @@ export function mapSlackMessage(
 
   const isOwn = Boolean(options?.currentSlackUserId && msg.user === options.currentSlackUserId);
   const senderName = isOwn
-    ? "Bạn"
-    : (msg.user ? resolveUser?.(msg.user) : undefined) || msg.username || (msg.bot_id ? "Slack Bot" : "Thành viên Slack");
+    ? PLACEHOLDERS.you
+    : (msg.user ? resolveUser?.(msg.user) : undefined) || msg.username || (msg.bot_id ? "Slack Bot" : PLACEHOLDERS.slackMember);
 
   const dmPeerName = channel.is_im && channel.user ? resolveUser?.(channel.user) : undefined;
   const threadTitle = channel.is_im
@@ -193,8 +195,14 @@ async function slackApiGet<T>(
     cache: "no-store",
     signal: AbortSignal.timeout(12000),
   });
-  if (!res.ok) throw new Error(`Slack API ${method} lỗi HTTP ${res.status}`);
+  if (!res.ok) throw new SyncError("httpError", { api: `Slack API ${method}`, status: res.status });
   return (await res.json()) as T & { ok: boolean; error?: string };
+}
+
+function slackApiError(method: string, error: string, needed?: string) {
+  return needed
+    ? new SyncError("slackMissingScope", { method, error, needed })
+    : new SyncError("slackApiError", { method, error });
 }
 
 export async function testSlackToken(
@@ -254,7 +262,7 @@ export const slackConnector: Connector = {
     if (!meta.workspaceUrl || !meta.userId) {
       const auth = await testSlackToken(token);
       if (!auth.ok) {
-        throw new Error(`Token Slack không hợp lệ (${auth.error || "auth.test failed"}). Vui lòng kết nối lại.`);
+        throw new SyncError("slackInvalidToken", { error: auth.error || "auth.test failed" });
       }
       meta = {
         teamId: auth.teamId ?? meta.teamId,
@@ -266,7 +274,7 @@ export const slackConnector: Connector = {
 
     // Fast path: request all conversation types; if missing_scope, query each type individually and merge
     let allChannels: SlackConversation[] = [];
-    let listError: string | null = null;
+    let listError: SyncError | null = null;
     const combined = await slackApiGet<{ channels?: SlackConversation[]; needed?: string }>(token, "conversations.list", {
       types: "public_channel,private_channel,mpim,im",
       exclude_archived: "true",
@@ -290,14 +298,14 @@ export const slackConnector: Connector = {
             }
           }
         } else if (!listError) {
-          listError = res.needed ? `${res.error} (cần thêm scope: ${res.needed})` : (res.error || "missing_scope");
+          listError = slackApiError("conversations.list", res.error || "missing_scope", res.needed);
         }
       }
       if (!allChannels.length && listError) {
-        throw new Error(`Slack conversations.list lỗi: ${listError}`);
+        throw listError;
       }
     } else {
-      throw new Error(`Slack conversations.list lỗi: ${combined.error || "unknown"}`);
+      throw slackApiError("conversations.list", combined.error || "unknown");
     }
 
     const conversations = allChannels.filter((c) => c.is_im || c.is_mpim || c.is_member !== false);
@@ -335,7 +343,7 @@ export const slackConnector: Connector = {
     }
 
     const messages: UnifiedMessage[] = [];
-    let historyError: string | null = null;
+    let historyError: SyncError | null = null;
     for (const conv of conversations) {
       if (conv.is_im && conv.user) {
         await lookupUser(conv.user);
@@ -348,7 +356,7 @@ export const slackConnector: Connector = {
       });
       if (!hist.ok) {
         if (!historyError) {
-          historyError = hist.needed ? `${hist.error} (cần thêm scope: ${hist.needed})` : (hist.error || "unknown");
+          historyError = slackApiError("conversations.history", hist.error || "unknown", hist.needed);
         }
         continue;
       }
@@ -372,7 +380,7 @@ export const slackConnector: Connector = {
     }
 
     if (!messages.length && historyError) {
-      throw new Error(`Slack conversations.history lỗi: ${historyError}`);
+      throw historyError;
     }
 
     return {

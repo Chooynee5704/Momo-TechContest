@@ -1,5 +1,7 @@
 import { sanitizeEmailHtml } from "@/lib/email-html";
 import { stripHtml } from "./crypto";
+import { PLACEHOLDERS } from "./placeholders";
+import { SyncError } from "./sync-error";
 import { ensureFreshAccessToken } from "./token-manager";
 import type { ConnectedAccount, Connector, SyncResult, UnifiedMessage } from "./types";
 
@@ -32,7 +34,7 @@ export function mapOutlookMessage(userId: string, item: OutlookRawMessage): Unif
   const senderName =
     item.from?.emailAddress?.name?.trim() ||
     item.from?.emailAddress?.address?.trim() ||
-    "Không rõ người gửi";
+    PLACEHOLDERS.unknownSender;
   const sentAt = item.receivedDateTime
     ? new Date(item.receivedDateTime).toISOString()
     : new Date().toISOString();
@@ -43,7 +45,7 @@ export function mapOutlookMessage(userId: string, item: OutlookRawMessage): Unif
     channel: "outlook",
     externalId: item.id,
     threadId: item.conversationId || item.id,
-    threadTitle: item.subject?.trim() || "Không có tiêu đề",
+    threadTitle: item.subject?.trim() || PLACEHOLDERS.noSubject,
     layout: "email",
     senderName,
     senderAddress: item.from?.emailAddress?.address?.trim(),
@@ -85,7 +87,7 @@ export const outlookConnector: Connector = {
         res = await fetch(url, { headers, cache: "no-store", signal: AbortSignal.timeout(15000) });
       }
       if (!res.ok) {
-        throw new Error(`Outlook delta query lỗi HTTP ${res.status}`);
+        throw new SyncError("httpError", { api: "Outlook delta query", status: res.status });
       }
 
       const payload = (await res.json()) as {

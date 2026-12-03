@@ -1,6 +1,9 @@
 import { getUser } from "@/lib/accounts";
 import { buildLiveInboxData, syncUserChannels } from "@/lib/connectors/sync";
 import { CHANNEL_META, type ChannelId } from "@/lib/connectors/types";
+import { fmt } from "@/lib/i18n/format";
+import { serverDictionaryFor } from "@/lib/i18n/load";
+import { getLocale } from "@/lib/i18n/server";
 import type { AppFeed } from "@/lib/app-messages";
 import type { Channel, Message } from "@/app/workspace-data";
 
@@ -23,7 +26,9 @@ export async function GET(request: Request) {
     await syncUserChannels(user.id);
   }
 
-  const live = await buildLiveInboxData(user.id);
+  const locale = await getLocale();
+  const { feeds: text } = serverDictionaryFor(locale);
+  const live = await buildLiveInboxData(user.id, { locale });
 
   // Build legacy `feeds` array for MessageAnalytics compatibility + extended channel breakdown
   const legacyChannels: Channel[] = ["Teams", "Slack", "Email", "Outlook", "Jira"];
@@ -48,7 +53,7 @@ export async function GET(request: Request) {
         channel,
         status: "disconnected",
         messages: [],
-        note: "Kết nối tài khoản của bạn để đồng bộ dữ liệu thật.",
+        note: text.disconnected,
       };
     }
 
@@ -60,8 +65,8 @@ export async function GET(request: Request) {
       status: allError && !matchingMessages.length ? "error" : "connected",
       messages: matchingMessages,
       note: hasError
-        ? `Một số nguồn (${names}) cần kiểm tra kết nối.`
-        : `Đã đồng bộ từ ${names} (${matchingMessages.length} tin nhắn trong SQLite).`,
+        ? fmt(text.needsCheck, { names })
+        : fmt(text.synced, { names, count: matchingMessages.length }),
     };
   });
 

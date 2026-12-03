@@ -16,6 +16,9 @@ import {
 import { AppIcon } from "./app-icon";
 import type { InboxApp, InboxMessage } from "./inbox-data";
 import type { ChannelId } from "@/lib/connectors/types";
+import { useI18n } from "@/lib/i18n/client";
+import { intlLocales } from "@/lib/i18n/config";
+import { fmt } from "@/lib/i18n/format";
 import { EmailBody } from "./email-body";
 import { EmailDraft } from "./email-draft";
 
@@ -32,6 +35,8 @@ export function MessageDetail({
   onCreateTask?: (message: InboxMessage) => void;
   allowedLiveAiChannels: ChannelId[];
 }) {
+  const { t, locale } = useI18n();
+  const d = t.messageDetail;
   const layout =
     message.layout ??
     (["gmail", "email", "outlook"].includes(app.id.toLowerCase())
@@ -56,7 +61,7 @@ export function MessageDetail({
     >
       <div className="native-detail-top">
         <button className="text-button" onClick={back}>
-          <ArrowLeft size={16} /> Hộp thư
+          <ArrowLeft size={16} /> {t.common.inbox}
         </button>
         <div className="native-detail-top-right">
           <span>
@@ -65,7 +70,7 @@ export function MessageDetail({
           </span>
           {message.sourceUrl && (
             <a href={message.sourceUrl} target="_blank" rel="noreferrer" className="source-external-link">
-              Mở gốc <ArrowUpRight size={13} />
+              {d.openOriginal} <ArrowUpRight size={13} />
             </a>
           )}
         </div>
@@ -88,7 +93,7 @@ export function MessageDetail({
             </span>
             <div>
               <strong>{message.sender}</strong>
-              <span>Đến: {app.account || "bạn"}</span>
+              <span>{fmt(d.to, { account: app.account || d.you })}</span>
             </div>
             <time>{message.time}</time>
           </div>
@@ -118,13 +123,13 @@ export function MessageDetail({
                 )}
                 {message.meta?.dueDate && (
                   <span className="work-badge due">
-                    <CalendarClock size={11} /> Hạn: {message.meta.dueDate}
+                    <CalendarClock size={11} /> {fmt(d.due, { date: message.meta.dueDate })}
                   </span>
                 )}
               </div>
               <h3>{message.title}</h3>
               <p className="work-item-meta-line">
-                {message.meta?.assignee ? `Phụ trách: ${message.meta.assignee} · ` : ""}
+                {message.meta?.assignee ? `${fmt(d.assignee, { name: message.meta.assignee })} · ` : ""}
                 {message.sender} · {message.time}
               </p>
             </div>
@@ -137,16 +142,16 @@ export function MessageDetail({
           {onCreateTask && message.appId === "jira" && (
             <div className="work-item-actions">
               <button type="button" className="primary-button" onClick={() => onCreateTask(message)}>
-                <Plus size={15} /> Tạo tác vụ Deadline (một chiều)
+                <Plus size={15} /> {d.createDeadlineTask}
               </button>
-              <span className="work-item-hint">Life inbox chỉ đọc, không ghi ngược về Jira.</span>
+              <span className="work-item-hint">{d.jiraReadOnly}</span>
             </div>
           )}
 
           {!!message.meta?.comments?.length && (
-            <section className="work-item-comments" aria-label="Bình luận">
+            <section className="work-item-comments" aria-label={d.comments}>
               <h4>
-                <MessageSquare size={14} /> Bình luận ({message.meta.comments.length})
+                <MessageSquare size={14} /> {fmt(d.commentsCount, { count: message.meta.comments.length })}
               </h4>
               <ul>
                 {message.meta.comments.map((c) => (
@@ -154,7 +159,7 @@ export function MessageDetail({
                     <div>
                       <strong>{c.author}</strong>
                       <time>
-                        {new Date(c.createdAt).toLocaleString("vi-VN", {
+                        {new Date(c.createdAt).toLocaleString(intlLocales[locale], {
                           timeZone: "Asia/Ho_Chi_Minh",
                           hour: "2-digit",
                           minute: "2-digit",
@@ -170,7 +175,7 @@ export function MessageDetail({
             </section>
           )}
           <div className="conversation-readonly">
-            <LockKeyhole size={13} /> Chế độ chỉ đọc — trạng thái đã đọc được lưu trong Life inbox
+            <LockKeyhole size={13} /> {d.workItemReadOnly}
           </div>
         </div>
       ) : (
@@ -191,7 +196,7 @@ export function MessageDetail({
             <MessageCircle size={20} />
           </header>
           <div className="conversation-history">
-            <span className="conversation-day">Hôm nay</span>
+            <span className="conversation-day">{d.today}</span>
             {turns.map((turn) => (
               <div key={turn.id} className={"conversation-turn" + (turn.outgoing ? " outgoing" : "")}>
                 <span className="turn-sender">{turn.sender}</span>
@@ -204,7 +209,7 @@ export function MessageDetail({
             ))}
           </div>
           <div className="conversation-readonly">
-            <LockKeyhole size={13} /> Chỉ xem hội thoại trong Life inbox
+            <LockKeyhole size={13} /> {d.chatReadOnly}
           </div>
         </>
       )}

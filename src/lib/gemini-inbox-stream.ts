@@ -1,4 +1,5 @@
 import type { ConfluenceCitation } from "./connectors/types";
+import { fmt } from "./i18n/format";
 import { streamLines } from "./stream-lines";
 import { geminiModel, requestGemini, type GeminiChunk } from "./gemini";
 
@@ -93,11 +94,13 @@ async function* inboxEvents(
 }
 
 export async function streamGeminiInbox({
-  key, input, instructions, sourceIds, confluenceCitations, signal, errorMessage,
+  key, input, instructions, formatInstructions, sourceIds, confluenceCitations, signal, errorMessage,
 }: {
   key: string;
   input: string;
   instructions: string;
+  /** How to end the answer with the source list; `{marker}` is replaced with the source marker. */
+  formatInstructions: string;
   sourceIds: string[];
   confluenceCitations?: ConfluenceCitation[];
   signal: AbortSignal;
@@ -107,10 +110,7 @@ export async function streamGeminiInbox({
   const response = await requestGemini({
     key,
     input,
-    instructions: `${instructions}
-Viết câu trả lời trực tiếp bằng Markdown. Sau phần trả lời, thêm một dòng cuối theo đúng mẫu:
-${sourceMarker.trim()}id1,id2
-Thay id1,id2 bằng danh sách ID tin nhắn thực sự hỗ trợ câu trả lời. Khi không có nguồn, chỉ ghi dấu ${sourceMarker.trim()}. Không bọc dấu này trong Markdown.`,
+    instructions: `${instructions}\n${fmt(formatInstructions, { marker: sourceMarker.trim() })}`,
     generationConfig: {
       maxOutputTokens: 8192,
       ...(/^gemini-3[.-]/.test(geminiModel()) && { thinkingConfig: { thinkingLevel: "MINIMAL" } }),

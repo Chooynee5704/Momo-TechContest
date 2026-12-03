@@ -1,12 +1,13 @@
 import { appDb } from "@/lib/db";
 import { providerConfig, type OAuthProviderId } from "@/lib/provider-oauth";
 import { decryptSecret, encryptSecret } from "./crypto";
+import { SyncError } from "./sync-error";
 import { clearRevokedJiraGrant, getConnectedAccount, markAccountNeedsReconnect, updateAccountTokens, upsertConnectedAccount } from "./store";
 import type { ChannelId, ConnectedAccount } from "./types";
 
-export class ReconnectRequiredError extends Error {
-  constructor(message = "Phiên kết nối đã hết hạn. Vui lòng kết nối lại trong trang Kênh.") {
-    super(message);
+export class ReconnectRequiredError extends SyncError {
+  constructor(code: "reconnectRequired" | "refreshRejected" = "reconnectRequired") {
+    super(code);
     this.name = "ReconnectRequiredError";
   }
 }
@@ -72,7 +73,7 @@ export async function ensureFreshAccessToken(
 
   const config = providerConfig(oauthProvider);
   if (!config) {
-    throw new Error(`Chưa cấu hình OAuth cho kênh ${account.channel}.`);
+    throw new SyncError("oauthNotConfigured", { channel: account.channel });
   }
 
   if (!account.refreshTokenEnc) {
@@ -113,7 +114,7 @@ export async function ensureFreshAccessToken(
   if (!response.ok) {
     if (account.channel === "jira" || account.channel === "confluence") {
       const error = await response.json().catch(() => null) as { error?: string } | null;
-      if (error?.error !== "invalid_grant") throw new Error(`Atlassian OAuth lỗi HTTP ${response.status}`);
+      if (error?.error !== "invalid_grant") throw new SyncError("httpError", { api: "Atlassian OAuth", status: response.status });
       if (account.channel === "jira") {
         await clearRevokedJiraGrant(account);
         const sibling = await getConnectedAccount(account.userId, "confluence");
@@ -126,7 +127,7 @@ export async function ensureFreshAccessToken(
     } else {
       await markAccountNeedsReconnect(account.id, true);
     }
-    throw new ReconnectRequiredError("Refresh token bị từ chối. Vui lòng kết nối lại kênh.");
+    throw new ReconnectRequiredError("refreshRejected");
   }
 
   const fresh = (await response.json()) as {
@@ -135,7 +136,7 @@ export async function ensureFreshAccessToken(
     expires_in?: number;
   };
   if (typeof fresh.access_token !== "string" || !fresh.access_token) {
-    if (account.channel === "jira" || account.channel === "confluence") throw new Error("Atlassian không trả access token.");
+    if (account.channel === "jira" || account.channel === "confluence") throw new SyncError("atlassianNoAccessToken");
     await markAccountNeedsReconnect(account.id, true);
     throw new ReconnectRequiredError();
   }

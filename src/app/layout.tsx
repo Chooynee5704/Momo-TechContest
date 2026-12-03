@@ -9,14 +9,18 @@ import "@fontsource/be-vietnam-pro/latin-600.css";
 import "@fontsource/be-vietnam-pro/latin-700.css";
 import "./globals.css";
 import "./entry.css";
+import { I18nProvider } from "@/lib/i18n/client";
+import { dictionaryFor } from "@/lib/i18n/load";
+import { getDictionary, getLocale } from "@/lib/i18n/server";
 
-export const metadata: Metadata = {
-  title: "Life inbox — Trợ lý AI cá nhân",
-  description: "Đọc tin nhắn từ nhiều nền tảng, xem tóm tắt và quản lý tác vụ trong một không gian.",
-};
+export async function generateMetadata(): Promise<Metadata> {
+  const { meta } = await getDictionary();
+  return { title: meta.title, description: meta.description };
+}
 
 export const viewport: Viewport = { themeColor: "#fcfcfc" };
 
-export default function RootLayout({ children }: LayoutProps<"/">) {
-  return <html lang="vi"><body>{children}</body></html>;
+export default async function RootLayout({ children }: LayoutProps<"/">) {
+  const locale = await getLocale();
+  return <html lang={locale}><body><I18nProvider locale={locale} dictionary={dictionaryFor(locale)}>{children}</I18nProvider></body></html>;
 }

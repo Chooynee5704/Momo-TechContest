@@ -3,10 +3,12 @@
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { Trash2 } from "lucide-react";
+import { useI18n } from "@/lib/i18n/client";
 import type { ProviderId } from "../providers";
 
 export function ChannelSetup({ providerId, connected }: { providerId: ProviderId; connected: boolean }) {
   const router = useRouter();
+  const { t } = useI18n();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   if (!connected) return null;
@@ -23,7 +25,7 @@ export function ChannelSetup({ providerId, connected }: { providerId: ProviderId
       if (!response.ok) throw new Error();
       router.refresh();
     } catch {
-      setError("Chưa thể ngắt kết nối. Vui lòng thử lại.");
+      setError(t.provider.disconnectFailed);
     } finally {
       setBusy(false);
     }
@@ -32,7 +34,7 @@ export function ChannelSetup({ providerId, connected }: { providerId: ProviderId
   return <div className="channel-setup-box">
     {error && <p className="entry-error" role="alert">{error}</p>}
     <button type="button" className="danger-outline-button" disabled={busy} onClick={disconnect}>
-      <Trash2 size={15} aria-hidden="true" /> Ngắt kết nối
+      <Trash2 size={15} aria-hidden="true" /> {t.provider.disconnect}
     </button>
   </div>;
 }

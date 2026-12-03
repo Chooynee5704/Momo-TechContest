@@ -9,6 +9,9 @@ import {
 import { useEffect, useRef, useState, useSyncExternalStore, type FormEvent, type ReactNode } from "react";
 import type { LiveWorkspacePayload } from "@/lib/connectors/sync";
 import type { ChannelId, JiraTaskSuggestion } from "@/lib/connectors/types";
+import { useI18n } from "@/lib/i18n/client";
+import { fmt, plural } from "@/lib/i18n/format";
+import { rich } from "@/lib/i18n/rich";
 import { UnifiedInbox } from "./unified-inbox";
 import type { InboxMessage } from "./inbox-data";
 import { MessageAnalytics } from "./message-analytics";
@@ -20,7 +23,8 @@ import { PROVIDER_GROUPS, providers, type ProviderId } from "./connect/providers
 import { AppIcon } from "./app-icon";
 import { Platform } from "./platform";
 import { HeroVisual } from "./hero-visual";
-import { channels, type Channel, type Message, type Task } from "./workspace-data";
+import { LanguageSwitcher } from "./language-switcher";
+import { channels, personalTaskSource, type Channel, type Message, type Task } from "./workspace-data";
 import { taskTime, type TaskPlanEntry } from "../lib/task-schedule";
 import { TaskWorkspace, TaskDetail, TaskSchedulePreview } from "./task-workspace";
 import "./task-workspace.css";
@@ -74,13 +78,14 @@ function subscribe(listener: () => void) {
 }
 
 const navigation = [
-  { id: "inbox", label: "Hộp thư", icon: Inbox },
-  { id: "stats", label: "Thống kê", icon: ChartNoAxesCombined },
-  { id: "tasks", label: "Tác vụ", icon: ListTodo },
-  { id: "sources", label: "Kênh", icon: Plug },
+  { id: "inbox", icon: Inbox },
+  { id: "stats", icon: ChartNoAxesCombined },
+  { id: "tasks", icon: ListTodo },
+  { id: "sources", icon: Plug },
 ] as const;
 
 function Dialog({ title, close, children }: { title: string; close: () => void; children: ReactNode }) {
+  const { t } = useI18n();
   const ref = useRef<HTMLDialogElement>(null);
   useEffect(() => {
     const dialog = ref.current;
@@ -98,7 +103,7 @@ function Dialog({ title, close, children }: { title: string; close: () => void; 
     <div className="dialog-inner">
       <div className="dialog-heading">
         <h2 id="dialog-title">{title}</h2>
-        <button type="button" className="icon-button" aria-label="Đóng" onClick={close}><X size={20} /></button>
+        <button type="button" className="icon-button" aria-label={t.common.close} onClick={close}><X size={20} /></button>
       </div>
       {children}
     </div>
@@ -120,6 +125,8 @@ export function Workspace({
   visibleProviders: ProviderId[];
   initialLive?: LiveWorkspacePayload;
 }) {
+  const { t, locale } = useI18n();
+  const w = t.workspace;
   const storageKey = "life-inbox-workspace-v1:" + accountId;
   const enabledChannels = selection.length ? selection : channelList;
   const hasConnectedAccounts = connectedProviders.length > 0 || (initialLive?.accounts.length ?? 0) > 0;
@@ -143,6 +150,14 @@ export function Workspace({
   const [notice, setNotice] = useState("");
   const [importingTasks, setImportingTasks] = useState(false);
   const [taskImportFeedback, setTaskImportFeedback] = useState<{ text: string; error?: boolean } | null>(null);
+  // After a language switch, take the server's freshly localized payload and drop messages written in the old language.
+  const [shownLocale, setShownLocale] = useState(locale);
+  if (shownLocale !== locale) {
+    setShownLocale(locale);
+    if (initialLive) setLivePayload(initialLive);
+    setNotice("");
+    setTaskImportFeedback(null);
+  }
   const taskImport = useRef<AbortController | null>(null);
   const [now, setNow] = useState<number | null>(null);
   const snapshot = useSyncExternalStore(subscribe, () => getSnapshot(storageKey), () => emptySnapshot);
@@ -150,7 +165,7 @@ export function Workspace({
   try { workspace = JSON.parse(snapshot); } catch { workspace = emptyWorkspace; }
   const { tasks: allTasks, completed, read } = workspace;
   const allowedLiveAiChannels = workspace.allowedLiveAi ?? [];
-  const tasks = allTasks.filter((task) => task.from === "Cá nhân" || task.from === "Jira Cloud" || (task.messageId && workspace.scannedMessageIds?.includes(task.messageId)) || enabledChannels.some((channel) => sourceId(channel) === sourceId(task.from)) || inboxData.apps.some((app) => app.id === sourceId(task.from)));
+  const tasks = allTasks.filter((task) => task.from === personalTaskSource || task.from === "Jira Cloud" || (task.messageId && workspace.scannedMessageIds?.includes(task.messageId)) || enabledChannels.some((channel) => sourceId(channel) === sourceId(task.from)) || inboxData.apps.some((app) => app.id === sourceId(task.from)));
   const openTasks = tasks.filter((task) => !completed.includes(task.id));
   const deadlineCount = openTasks.filter((task) => task.scheduleType === "deadline" && taskTime(task) !== null).length;
   const unread = messages.filter((message) => message.unread === true && !read.includes(message.id));
@@ -173,7 +188,7 @@ export function Workspace({
         });
       }
     } catch {
-      setNotice("Không thể đồng bộ lúc này. Bạn có thể thử làm mới.");
+      setNotice(w.syncFailed);
     } finally {
       setRefreshing(false);
     }
@@ -213,7 +228,7 @@ export function Workspace({
       window.dispatchEvent(new Event("mach-change"));
       return true;
     } catch {
-      setNotice("Không thể lưu trên trình duyệt này.");
+      setNotice(w.saveFailed);
       return false;
     }
   }
@@ -257,13 +272,13 @@ export function Workspace({
     const task = { id: crypto.randomUUID(), title, from, detail, due: "", messageId, scheduledAt, scheduleType };
     if (!save({ ...workspace, tasks: [...allTasks, task] })) return;
     setOverlay(null);
-    setNotice("Đã thêm tác vụ vào danh sách.");
+    setNotice(w.taskAdded);
   }
 
   function confirmJiraSuggestion(suggestion: JiraTaskSuggestion) {
     if (suggestion.action === "create") {
       if (allTasks.some((t) => t.messageId === suggestion.messageId)) {
-        setNotice("Tác vụ cho issue Jira này đã tồn tại.");
+        setNotice(w.jiraTaskExists);
         return;
       }
       addTask(
@@ -311,7 +326,7 @@ export function Workspace({
         signal: controller.signal,
       });
       const result: { tasks: Task[]; scannedMessageIds: string[]; error?: string } = await response.json();
-      if (!response.ok) throw new Error(result.error ?? "Không thể tạo tác vụ từ hộp thư.");
+      if (!response.ok) throw new Error(result.error ?? w.importFailed);
       if (controller.signal.aborted) return;
 
       // Re-read storage after Gemini responds so concurrent manual edits are kept.
@@ -331,13 +346,13 @@ export function Workspace({
         tasks: [...latest.tasks, ...added],
         scannedMessageIds: [...new Set([...scanned, ...result.scannedMessageIds])],
       })) {
-        setTaskImportFeedback({ text: "Không thể lưu tác vụ. Bạn thử lại nhé.", error: true });
+        setTaskImportFeedback({ text: w.importSaveFailed, error: true });
         return;
       }
       if (added.length) setTaskFilter("open");
-      setTaskImportFeedback({ text: added.length ? `Đã tạo ${added.length} tác vụ từ hộp thư.` : "Không tìm thấy tác vụ mới trong hộp thư." });
+      setTaskImportFeedback({ text: added.length ? plural(w.importCreated, added.length) : w.importNone });
     } catch (error) {
-      if (!controller.signal.aborted) setTaskImportFeedback({ text: error instanceof Error ? error.message : "Life AI chưa tạo được tác vụ. Bạn thử lại nhé.", error: true });
+      if (!controller.signal.aborted) setTaskImportFeedback({ text: error instanceof Error ? error.message : w.importError, error: true });
     } finally {
       taskImport.current = null;
       if (!controller.signal.aborted) setImportingTasks(false);
@@ -348,7 +363,7 @@ export function Workspace({
     const isDone = completed.includes(task.id);
     if (!save({ ...workspace, completed: isDone ? completed.filter((id) => id !== task.id) : [...completed, task.id] })) return;
     setOverlay(null);
-    setNotice(isDone ? "Đã mở lại tác vụ." : "Đã hoàn thành tác vụ.");
+    setNotice(isDone ? w.taskReopened : w.taskCompleted);
   }
 
   function submitTask(event: FormEvent<HTMLFormElement>) {
@@ -356,7 +371,7 @@ export function Workspace({
     const data = new FormData(event.currentTarget);
     const title = String(data.get("title") ?? "").trim();
     const time = String(data.get("scheduledAt") ?? "");
-    if (title) addTask(title, "Cá nhân", String(data.get("detail") ?? "").trim(), undefined, time ? time + ":00+07:00" : undefined, data.get("scheduleType") === "appointment" ? "appointment" : "deadline");
+    if (title) addTask(title, personalTaskSource, String(data.get("detail") ?? "").trim(), undefined, time ? time + ":00+07:00" : undefined, data.get("scheduleType") === "appointment" ? "appointment" : "deadline");
   }
 
   function applySchedule(entries: TaskPlanEntry[]) {
@@ -368,23 +383,23 @@ export function Workspace({
     });
     if (!save({ ...workspace, tasks: scheduledTasks })) return false;
     setOverlay(null);
-    setNotice(`Đã xếp lịch cho ${slots.size} tác vụ.`);
+    setNotice(plural(w.scheduleApplied, slots.size));
     return true;
   }
 
   function approveTask(task: Task, draft: string) {
     if (!save({ ...workspace, tasks: allTasks.map((item) => item.id === task.id ? { ...item, draft } : item), completed: completed.includes(task.id) ? completed : [...completed, task.id] })) return;
     setOverlay(null);
-    setNotice("Đã lưu bản nháp. Tin nhắn chưa được gửi.");
+    setNotice(w.draftSaved);
   }
 
   function scheduleFields() {
     return <div className="task-schedule-fields">
-      <label className="form-label" htmlFor="schedule-type">Loại thời gian</label>
-      <select id="schedule-type" name="scheduleType" defaultValue="deadline"><option value="deadline">Hạn hoàn thành</option><option value="appointment">Lịch hẹn</option></select>
-      <label className="form-label" htmlFor="task-time">Ngày và giờ <span>(không bắt buộc)</span></label>
+      <label className="form-label" htmlFor="schedule-type">{w.scheduleType}</label>
+      <select id="schedule-type" name="scheduleType" defaultValue="deadline"><option value="deadline">{t.common.deadline}</option><option value="appointment">{t.common.appointment}</option></select>
+      <label className="form-label" htmlFor="task-time">{w.dateTime} <span>{w.optional}</span></label>
       <input id="task-time" name="scheduledAt" type="datetime-local" defaultValue="" />
-      <p className="form-hint">Giờ Việt Nam (UTC+7). Để trống nếu chưa xác định.</p>
+      <p className="form-hint">{w.timeHint}</p>
     </div>;
   }
 
@@ -395,30 +410,31 @@ export function Workspace({
   });
 
   const linkedTask = overlay?.type === "message" ? tasks.find((task) => task.messageId === overlay.message.id) : undefined;
-  const activeLabel = navigation.find((item) => item.id === view)?.label;
+  const activeLabel = w.nav[view];
 
   return <div className="app-shell">
-    <a className="skip-link" href="#main-content">Chuyển đến nội dung</a>
+    <a className="skip-link" href="#main-content">{w.skipLink}</a>
     <aside className="sidebar">
-      <button className="brand" onClick={() => navigate("inbox")} aria-label="Life inbox, về hộp thư">
-        <BrandMark /><span>Life inbox<small>Trợ lý AI cá nhân</small></span>
+      <button className="brand" onClick={() => navigate("inbox")} aria-label={w.brandLabel}>
+        <BrandMark /><span>Life inbox<small>{w.brandTagline}</small></span>
       </button>
-      <div className="sidebar-tools" role="group" aria-label="Công cụ">
-        <button className="sidebar-tool search-trigger" aria-label="Tìm kiếm" title="Tìm kiếm" aria-keyshortcuts="Control+K Meta+K" onClick={() => { setQuery(""); setOverlay({ type: "search" }); }}>
-          <Search size={18} /><span className="sidebar-tool-label">Tìm kiếm</span><kbd aria-hidden="true">Ctrl K</kbd>
+      <div className="sidebar-tools" role="group" aria-label={w.tools}>
+        <button className="sidebar-tool search-trigger" aria-label={w.search} title={w.search} aria-keyshortcuts="Control+K Meta+K" onClick={() => { setQuery(""); setOverlay({ type: "search" }); }}>
+          <Search size={18} /><span className="sidebar-tool-label">{w.search}</span><kbd aria-hidden="true">Ctrl K</kbd>
         </button>
-        <button className="sidebar-tool" aria-label={unread.length ? `Thông báo, ${unread.length} tin nhắn chưa đọc` : "Thông báo"} title="Thông báo" onClick={() => setOverlay({ type: "notifications" })}>
-          <Bell size={18} /><span className="sidebar-tool-label">Thông báo</span>{unread.length > 0 && <span className="sidebar-unread-dot" aria-hidden="true" />}
+        <button className="sidebar-tool" aria-label={unread.length ? plural(w.notificationsUnread, unread.length) : w.notifications} title={w.notifications} onClick={() => setOverlay({ type: "notifications" })}>
+          <Bell size={18} /><span className="sidebar-tool-label">{w.notifications}</span>{unread.length > 0 && <span className="sidebar-unread-dot" aria-hidden="true" />}
         </button>
+        <LanguageSwitcher className="sidebar-tool" labelClassName="sidebar-tool-label" />
       </div>
-      <nav aria-label="Điều hướng chính" className="nav">
-        {navigation.map(({ id, label, icon: Icon }) =>
-          <button key={id} aria-current={view === id ? "page" : undefined} onClick={() => navigate(id)}><Icon size={19} /><span>{label}</span>{id === "inbox" && unread.length > 0 && <span className="nav-count">{unread.length}</span>}{id === "tasks" && deadlineCount > 0 && <span className="nav-count task-notification" aria-label={`${deadlineCount} tác vụ có deadline`}>{deadlineCount}</span>}</button>)}
+      <nav aria-label={w.mainNav} className="nav">
+        {navigation.map(({ id, icon: Icon }) =>
+          <button key={id} aria-current={view === id ? "page" : undefined} onClick={() => navigate(id)}><Icon size={19} /><span>{w.nav[id]}</span>{id === "inbox" && unread.length > 0 && <span className="nav-count">{unread.length}</span>}{id === "tasks" && deadlineCount > 0 && <span className="nav-count task-notification" aria-label={plural(w.deadlineCount, deadlineCount)}>{deadlineCount}</span>}</button>)}
       </nav>
       <div className="profile">
         <span className="avatar" title={accountName} aria-hidden="true">{initials}</span>
-        <span className="profile-name"><strong title={accountName}>{accountName}</strong><small>Tài khoản cá nhân</small></span>
-        <form action={logOut} className="logout-form"><button type="submit" className="icon-button" aria-label="Đăng xuất" title="Đăng xuất"><LogOut size={18} /></button></form>
+        <span className="profile-name"><strong title={accountName}>{accountName}</strong><small>{w.personalAccount}</small></span>
+        <form action={logOut} className="logout-form"><button type="submit" className="icon-button" aria-label={t.common.logOut} title={t.common.logOut}><LogOut size={18} /></button></form>
       </div>
     </aside>
     <div className="work-area">
@@ -427,9 +443,9 @@ export function Workspace({
           <section className="hero" aria-labelledby="hero-title">
             <HeroVisual />
             <div className="hero-inner">
-              <h1 id="hero-title">Chào {firstName},<br /> mở ngày mới.</h1>
-              <p className="hero-description">Bạn có <strong>{unread.length} tin nhắn chưa đọc</strong> cần xem.</p>
-              <button className="primary-button" onClick={() => setOverlay({ type: "brief" })}>Mở tóm tắt <ArrowUpRight size={16} /></button>
+              <h1 id="hero-title">{fmt(w.heroGreeting, { name: firstName ?? "" })}<br /> {w.heroTagline}</h1>
+              <p className="hero-description">{rich(plural(w.heroUnread, unread.length), { strong: (text) => <strong>{text}</strong> })}</p>
+              <button className="primary-button" onClick={() => setOverlay({ type: "brief" })}>{w.openBrief} <ArrowUpRight size={16} /></button>
             </div>
           </section>
           <UnifiedInbox
@@ -446,21 +462,21 @@ export function Workspace({
           />
         </> : view === "tasks" ? <>
           {actionableJiraSuggestions.length > 0 && (
-            <section className="jira-suggestions-banner" aria-label="Gợi ý tác vụ từ Jira">
+            <section className="jira-suggestions-banner" aria-label={w.jiraSuggestionsLabel}>
               <div className="jira-suggestions-head">
                 <Sparkles size={16} />
-                <strong>Gợi ý từ Jira ({actionableJiraSuggestions.length})</strong>
-                <span>Xác nhận từng mục để thêm — đồng bộ một chiều, không ghi ngược về Jira.</span>
+                <strong>{fmt(w.jiraSuggestionsTitle, { count: actionableJiraSuggestions.length })}</strong>
+                <span>{w.jiraSuggestionsHint}</span>
               </div>
               <ul>
                 {actionableJiraSuggestions.map((s) => (
                   <li key={s.issueKey}>
                     <div>
                       <strong>{s.title}</strong>
-                      <small>Trạng thái: {s.status} · Hạn: {s.dueDate.slice(0, 10)}</small>
+                      <small>{fmt(w.jiraStatusLine, { status: s.status, due: s.dueDate.slice(0, 10) })}</small>
                     </div>
                     <button type="button" className="primary-button" onClick={() => confirmJiraSuggestion(s)}>
-                      {s.action === "create" ? "Xác nhận tạo Deadline" : "Đánh dấu hoàn thành"}
+                      {s.action === "create" ? w.confirmCreateDeadline : t.common.markDone}
                     </button>
                   </li>
                 ))}
@@ -469,21 +485,21 @@ export function Workspace({
           )}
           <TaskWorkspace tasks={tasks} liveMessages={livePayload.inbox.messages} completed={completed} now={now} filter={taskFilter} onFilter={setTaskFilter} onNew={() => setOverlay({ type: "new" })} onImport={importInboxTasks} onSchedule={() => setOverlay({ type: "schedule", openedAt: Date.now() })} importing={importingTasks} feedback={taskImportFeedback} onToggle={toggleTask} onApprove={approveTask} />
         </> : <>
-          <button className="text-button back" onClick={() => navigate("inbox")}><ArrowLeft size={16} /> Hộp thư</button>
+          <button className="text-button back" onClick={() => navigate("inbox")}><ArrowLeft size={16} /> {t.common.inbox}</button>
           <div className="view-heading">
             <h1>{activeLabel}</h1>
-            {view === "stats" && <p>Theo dõi tin nhắn và kết nối theo từng ứng dụng.</p>}
-            {view === "sources" && <p>Kết nối tài khoản để đồng bộ thư, tin nhắn và issue. Mỗi kênh cấp quyền đọc riêng.</p>}
+            {view === "stats" && <p>{w.statsLead}</p>}
+            {view === "sources" && <p>{w.sourcesLead}</p>}
           </div>
           {view === "sources" && (
             <div className="sources-groups">
               {PROVIDER_GROUPS.map((group) => {
-                const items = visibleProviders.filter((id) => providers[id].group === group.id);
+                const items = visibleProviders.filter((id) => providers[id].group === group);
                 return (
-                  <section key={group.id} className="panel sources-panel" aria-label={group.title}>
+                  <section key={group} className="panel sources-panel" aria-label={t.providerGroups[group].title}>
                     <div className="sources-group-header">
-                      <h2>{group.title}</h2>
-                      <p>{group.subtitle}</p>
+                      <h2>{t.providerGroups[group].title}</h2>
+                      <p>{t.providerGroups[group].subtitle}</p>
                     </div>
                     {items.map((id) => {
                       const provider = providers[id];
@@ -499,12 +515,12 @@ export function Workspace({
                           </span>
                           <span>
                             <strong>{provider.label}</strong>
-                            <small>{lastError ? `Lỗi gần nhất: ${lastError}` : provider.details}</small>
+                            <small>{lastError ? fmt(w.lastError, { error: lastError }) : t.providers[id].details}</small>
                           </span>
                           {needsReconnect ? (
-                            <span className="source-reconnect"><AlertTriangle size={14} /> Cần kết nối lại</span>
+                            <span className="source-reconnect"><AlertTriangle size={14} /> {t.common.needsReconnect}</span>
                           ) : isConnected ? (
-                            <span className="source-connected"><Check size={15} /> Đã kết nối</span>
+                            <span className="source-connected"><Check size={15} /> {t.common.connected}</span>
                           ) : (
                             <ArrowUpRight size={17} aria-hidden="true" />
                           )}
@@ -517,30 +533,30 @@ export function Workspace({
             </div>
           )}
         </>}
-        {view === "stats" && <MessageAnalytics allowedLiveAiChannels={allowedLiveAiChannels} visibleChannels={visibleProviders.map(id => providers[id].channel)} />}
+        {view === "stats" && <MessageAnalytics key={locale} allowedLiveAiChannels={allowedLiveAiChannels} visibleChannels={visibleProviders.map(id => providers[id].channel)} />}
       </main>
     </div>
-    {notice && <div className="toast" role="status"><CircleCheck size={17} />{notice}<button className="subtle-icon" aria-label="Ẩn thông báo" onClick={() => setNotice("")}><X size={16} /></button></div>}
+    {notice && <div className="toast" role="status"><CircleCheck size={17} />{notice}<button className="subtle-icon" aria-label={w.hideNotice} onClick={() => setNotice("")}><X size={16} /></button></div>}
     {overlay && <Dialog key={overlay.type + (overlay.type === "message" ? overlay.message.id : overlay.type === "task" ? overlay.task.id : "")}
       close={() => setOverlay(null)}
-      title={overlay.type === "brief" ? "Tóm tắt hôm nay" : overlay.type === "search" ? "Tìm kiếm" : overlay.type === "new" ? "Thêm tác vụ" : overlay.type === "schedule" ? "Soạn lịch" : overlay.type === "notifications" ? "Tin nhắn chưa đọc" : overlay.type === "message" ? overlay.message.title : overlay.task.title}>
+      title={overlay.type === "brief" ? w.briefTitle : overlay.type === "search" ? w.search : overlay.type === "new" ? w.newTaskTitle : overlay.type === "schedule" ? w.scheduleTitle : overlay.type === "notifications" ? w.unreadTitle : overlay.type === "message" ? overlay.message.title : overlay.task.title}>
       {overlay.type === "brief" && <>
-        <p className="dialog-copy">Bản tóm tắt từ {inboxData.apps.length} ứng dụng. Mở nguồn để kiểm tra nội dung gốc.</p>
+        <p className="dialog-copy">{plural(w.briefLead, inboxData.apps.length)}</p>
         <div className="dialog-list">{unread.map((message) => <button key={message.id} onClick={() => openMessage(message)}><Platform channel={message.channel} appId={message.appId} /><span><strong>{message.title}</strong><small>{message.summary}</small></span><ArrowDownRight size={17} /></button>)}</div>
-        <button className="primary-button dialog-action" onClick={() => navigate("tasks")}>Xem {openTasks.length} tác vụ <ArrowRight size={16} /></button>
+        <button className="primary-button dialog-action" onClick={() => navigate("tasks")}>{plural(w.viewTasks, openTasks.length)} <ArrowRight size={16} /></button>
       </>}
       {overlay.type === "search" && <>
-        <label className="form-label" htmlFor="search-query">Tin nhắn hoặc tác vụ</label>
-        <input id="search-query" value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Tên người gửi, tiêu đề hoặc từ khóa" />
+        <label className="form-label" htmlFor="search-query">{w.searchLabel}</label>
+        <input id="search-query" value={query} onChange={(event) => setQuery(event.target.value)} placeholder={w.searchPlaceholder} />
         <div className="dialog-list search-results">
           {messages.filter((item) => [item.title, item.sender, item.appId, item.channel, (channels[item.channel]?.label ?? inboxData.apps.find(app => app.id === item.appId)?.name ?? item.channel), item.body].join(" ").toLocaleLowerCase("vi").includes(query.trim().toLocaleLowerCase("vi"))).map((message) => <button key={message.id} onClick={() => openMessage(message)}><Platform channel={message.channel} appId={message.appId} /><span><strong>{message.title}</strong><small>{message.sender}</small></span><ChevronRight size={16} /></button>)}
-          {query.trim() && tasks.filter((task) => task.title.toLocaleLowerCase("vi").includes(query.trim().toLocaleLowerCase("vi"))).map((task) => <button key={task.id} onClick={() => setOverlay({ type: "task", task })}><ListTodo size={18} /><span><strong>{task.title}</strong><small>Tác vụ</small></span><ChevronRight size={16} /></button>)}
-          <p className="empty search-empty">Không tìm thấy kết quả.</p>
+          {query.trim() && tasks.filter((task) => task.title.toLocaleLowerCase("vi").includes(query.trim().toLocaleLowerCase("vi"))).map((task) => <button key={task.id} onClick={() => setOverlay({ type: "task", task })}><ListTodo size={18} /><span><strong>{task.title}</strong><small>{w.taskKind}</small></span><ChevronRight size={16} /></button>)}
+          <p className="empty search-empty">{w.noResults}</p>
         </div>
       </>}
       {overlay.type === "notifications" && <div className="dialog-list">
         {unread.map((message) => <button key={message.id} onClick={() => openMessage(message)}><Platform channel={message.channel} appId={message.appId} /><span><strong>{message.title}</strong><small>{message.sender}</small></span><ChevronRight size={16} /></button>)}
-        {!unread.length && <p className="empty">Bạn đã đọc hết tin nhắn.</p>}
+        {!unread.length && <p className="empty">{w.allRead}</p>}
       </div>}
       {overlay.type === "message" && <>
         <div className="dialog-byline"><Platform channel={overlay.message.channel} appId={overlay.message.appId} /><span>{overlay.message.sender} / {overlay.message.context}</span><time>{overlay.message.time}</time></div>
@@ -553,14 +569,14 @@ export function Workspace({
           <EmailDraft key={overlay.message.id} messageId={overlay.message.id} allowedLiveChannels={allowedLiveAiChannels} />
         )}
         {linkedTask ?
-          <button className="primary-button dialog-action" onClick={() => setOverlay({ type: "task", task: linkedTask })}>Mở tác vụ <ArrowRight size={16} /></button> :
-          <button className="primary-button dialog-action" onClick={() => addTask(overlay.message.title, overlay.message.channel, overlay.message.summary, overlay.message.id)}><Plus size={16} /> Tạo tác vụ</button>}
+          <button className="primary-button dialog-action" onClick={() => setOverlay({ type: "task", task: linkedTask })}>{w.openTask} <ArrowRight size={16} /></button> :
+          <button className="primary-button dialog-action" onClick={() => addTask(overlay.message.title, overlay.message.channel, overlay.message.summary, overlay.message.id)}><Plus size={16} /> {w.createTask}</button>}
       </>}
       {overlay.type === "new" && <form onSubmit={submitTask}>
-        <label className="form-label" htmlFor="task-title">Tên tác vụ</label><input id="task-title" name="title" required maxLength={110} pattern={".*\\S.*"} />
-        <label className="form-label" htmlFor="task-detail">Ghi chú</label><textarea id="task-detail" name="detail" rows={3} maxLength={700} />
+        <label className="form-label" htmlFor="task-title">{w.taskName}</label><input id="task-title" name="title" required maxLength={110} pattern={".*\\S.*"} />
+        <label className="form-label" htmlFor="task-detail">{w.taskNote}</label><textarea id="task-detail" name="detail" rows={3} maxLength={700} />
         {scheduleFields()}
-        <button className="primary-button dialog-action" type="submit"><Plus size={16} /> Thêm tác vụ</button>
+        <button className="primary-button dialog-action" type="submit"><Plus size={16} /> {w.addTask}</button>
       </form>}
       {overlay.type === "schedule" && <TaskSchedulePreview tasks={openTasks} allowedAiChannels={allowedLiveAiChannels} initialNow={overlay.openedAt} onApply={applySchedule} />}
       {overlay.type === "task" && <TaskDetail task={overlay.task} liveMessages={livePayload.inbox.messages} done={completed.includes(overlay.task.id)} now={now} onToggle={toggleTask} onApprove={approveTask} showTitle={false} />}

@@ -1,6 +1,8 @@
 import { stripHtml } from "./crypto";
 import { parseAtlassianMeta } from "./jira";
+import { PLACEHOLDERS } from "./placeholders";
 import { getConnectedAccount } from "./store";
+import { SyncError } from "./sync-error";
 import { ensureFreshAccessToken } from "./token-manager";
 import type { ConfluenceCitation, ConnectedAccount, Connector, SyncResult, UnifiedMessage } from "./types";
 
@@ -30,7 +32,7 @@ export function buildConfluenceUrl(siteUrl: string, relativePath: string | undef
 export function mapConfluenceMention(userId: string, siteUrl: string, item: ConfluenceSearchItem): UnifiedMessage | null {
   const id = item.content?.id;
   if (!id) return null;
-  const title = stripHtml(item.content?.title ?? item.title ?? "Trang Confluence");
+  const title = stripHtml(item.content?.title ?? item.title ?? PLACEHOLDERS.confluencePage);
   const excerpt = stripHtml(item.excerpt ?? "");
   const sourceUrl = buildConfluenceUrl(siteUrl, item.content?._links?.webui ?? item.url);
   const sentAt = item.lastModified ? new Date(item.lastModified).toISOString() : new Date().toISOString();
@@ -51,7 +53,7 @@ export function mapConfluenceMention(userId: string, siteUrl: string, item: Conf
     sourceUrl,
     meta: {
       spaceKey,
-      status: "Được nhắc tới",
+      status: PLACEHOLDERS.confluenceMentioned,
     },
   };
 }
@@ -61,7 +63,7 @@ export function mapConfluenceCitations(siteUrl: string, items: ConfluenceSearchI
     .slice(0, 3)
     .map((item, idx) => ({
       id: item.content?.id ?? `conf-${idx}`,
-      title: stripHtml(item.content?.title ?? item.title ?? "Tài liệu Confluence"),
+      title: stripHtml(item.content?.title ?? item.title ?? PLACEHOLDERS.confluencePage),
       excerpt: stripHtml(item.excerpt ?? "").slice(0, 260),
       url: buildConfluenceUrl(siteUrl, item.content?._links?.webui ?? item.url),
       space: item.content?.space?.name ?? item.resultGlobalContainer?.title,
@@ -75,7 +77,7 @@ export function shouldSearchConfluence(question: string): boolean {
     .replace(/[\u0300-\u036f]/g, "")
     .replace(/đ/g, "d")
     .toLowerCase();
-  return /tai lieu|document|doc\b|docs\b|wiki|confluence|quy trinh|huong dan|spec|prd|rfc|api|ban giao|ke hoach|sop/.test(
+  return /tai lieu|document|doc\b|docs\b|wiki|confluence|quy trinh|huong dan|spec|prd|rfc|api|ban giao|ke hoach|sop|guide|process|procedure|policy|runbook|handover/.test(
     normalized,
   );
 }
@@ -84,6 +86,8 @@ export function extractConfluenceKeywords(question: string): string {
   const stop = new Set([
     "toi", "minh", "ban", "cho", "hoi", "ve", "tim", "xem", "co", "nao", "la", "gi", "cua",
     "trong", "tai", "lieu", "confluence", "wiki", "o", "dau", "khong", "hay", "nhung", "cac",
+    "the", "is", "are", "of", "to", "in", "on", "for", "about", "what", "where", "find", "show", "me", "my",
+    "please", "document", "documents", "doc", "docs", "page", "pages",
   ]);
   const words = question
     .replace(/["'\\]/g, " ")
@@ -132,7 +136,7 @@ export const confluenceConnector: Connector = {
   async sync(account: ConnectedAccount): Promise<SyncResult> {
     const meta = parseAtlassianMeta(account.metaJson);
     if (!meta) {
-      throw new Error("Thiếu thông tin cloudId của Atlassian. Vui lòng kết nối lại Jira & Confluence.");
+      throw new SyncError("atlassianMissingCloudId");
     }
 
     const accessToken = await ensureFreshAccessToken(account);
@@ -145,7 +149,7 @@ export const confluenceConnector: Connector = {
       signal: AbortSignal.timeout(15000),
     });
     if (!res.ok) {
-      throw new Error(`Confluence search API lỗi HTTP ${res.status}`);
+      throw new SyncError("httpError", { api: "Confluence search API", status: res.status });
     }
 
     const data = (await res.json()) as { results?: ConfluenceSearchItem[] };

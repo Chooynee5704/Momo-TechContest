@@ -15,6 +15,8 @@ import {
   X,
 } from "lucide-react";
 import type { ChannelId } from "@/lib/connectors/types";
+import { useI18n } from "@/lib/i18n/client";
+import { fmt, plural } from "@/lib/i18n/format";
 import { MessageDetail } from "./message-detail";
 import { InboxAssistant } from "./inbox-assistant";
 import { type InboxData, type InboxMessage } from "./inbox-data";
@@ -44,6 +46,7 @@ export function UnifiedInbox({
   onToggleAiChannel?: (channel: ChannelId) => void;
   onCreateTaskFromMessage?: (message: InboxMessage) => void;
 }) {
+  const { t } = useI18n();
   const [sourceJump, setSourceJump] = useState<{ id: string } | null>(null);
   const [showAiPrivacy, setShowAiPrivacy] = useState(false);
   const viewport = useRef<HTMLDivElement>(null);
@@ -99,15 +102,15 @@ export function UnifiedInbox({
         <header className="unified-heading">
           <div>
             <h2 id="unified-title">
-              Hộp thư hợp nhất<span>{messages.length}</span>
+              {t.inbox.title}<span>{messages.length}</span>
             </h2>
-            <p>Tin nhắn đã đồng bộ từ các kênh bạn kết nối</p>
+            <p>{t.inbox.lead}</p>
           </div>
           <div className="unified-heading-actions">
             {onRefresh && (
               <button type="button" className="unified-demo-toggle" disabled={refreshing} onClick={onRefresh}>
                 <RefreshCw size={14} className={refreshing ? "is-spinning" : ""} />
-                {refreshing ? "Đang đồng bộ" : "Làm mới"}
+                {refreshing ? t.common.syncing : t.common.refresh}
               </button>
             )}
             {onToggleAiChannel && apps.length > 0 && (
@@ -116,17 +119,17 @@ export function UnifiedInbox({
                 className="unified-demo-toggle"
                 aria-pressed={showAiPrivacy}
                 onClick={() => setShowAiPrivacy(!showAiPrivacy)}
-                title="Bật/tắt quyền đọc của Life AI theo từng kênh"
+                title={t.inbox.aiPermissionTitle}
               >
-                <ShieldCheck size={14} /> Quyền AI
+                <ShieldCheck size={14} /> {t.inbox.aiPermission}
               </button>
             )}
           </div>
         </header>
 
         {showAiPrivacy && onToggleAiChannel && apps.length > 0 && (
-          <div className="ai-privacy-bar" role="region" aria-label="Quyền Life AI theo kênh">
-            <span>Bật kênh để cho phép gửi nội dung cho Gemini hoặc OpenAI khi bạn dùng Life AI.</span>
+          <div className="ai-privacy-bar" role="region" aria-label={t.inbox.aiPrivacyLabel}>
+            <span>{t.inbox.aiPrivacyHint}</span>
             {apps.map((app) => {
               const enabled = allowedLiveAiChannels.includes(app.id as ChannelId);
               return (
@@ -137,7 +140,7 @@ export function UnifiedInbox({
                   onClick={() => onToggleAiChannel(app.id as ChannelId)}
                 >
                   <AppIcon app={app} />
-                  {app.name}: {enabled ? "Bật" : "Tắt"}
+                  {fmt(enabled ? t.inbox.channelOn : t.inbox.channelOff, { name: app.name })}
                 </button>
               );
             })}
@@ -145,11 +148,11 @@ export function UnifiedInbox({
         )}
 
         <div className="unified-toolbar">
-          <div className="unified-tabs" aria-label="Lọc trạng thái">
+          <div className="unified-tabs" aria-label={t.inbox.statusFilter}>
             {[
-              ["all", "Tất cả", messages.length],
-              ["unread", "Chưa đọc", unread],
-              ["read", "Đã đọc", readCount],
+              ["all", t.inbox.all, messages.length],
+              ["unread", t.common.unread, unread],
+              ["read", t.common.read, readCount],
             ].map(([id, label, count]) => (
               <button key={id} aria-pressed={status === id} onClick={() => setStatus(String(id))}>
                 {id === "unread" ? <span className="unified-tab-dot" aria-hidden="true" /> : id === "read" ? <Check size={14} /> : null}
@@ -161,23 +164,23 @@ export function UnifiedInbox({
           <label className="unified-search">
             <Search size={16} />
             <input
-              aria-label="Tìm trong hộp thư"
-              placeholder="Tìm người gửi, nội dung…"
+              aria-label={t.inbox.searchLabel}
+              placeholder={t.common.searchPlaceholder}
               value={query}
               onChange={(e) => setQuery(e.target.value)}
             />
             {query && (
-              <button aria-label="Xóa từ khóa" onClick={() => setQuery("")}>
+              <button aria-label={t.inbox.clearQuery} onClick={() => setQuery("")}>
                 <X size={14} />
               </button>
             )}
           </label>
         </div>
 
-        <div className="unified-app-filters" aria-label="Lọc ứng dụng">
+        <div className="unified-app-filters" aria-label={t.inbox.appFilter}>
           <SlidersHorizontal size={14} />
           <button aria-pressed={appId === null} onClick={() => switchApp(null)}>
-            Mọi ứng dụng
+            {t.inbox.allApps}
           </button>
           {apps.map((app) => (
             <button key={app.id} aria-pressed={appId === app.id} onClick={() => switchApp(app.id)}>
@@ -196,8 +199,8 @@ export function UnifiedInbox({
         {sourceJump && (
           <div className="inbox-match-notice" role="status">
             <Search size={14} />
-            Đã tìm thấy tin nhắn liên quan
-            <button aria-label="Ẩn đánh dấu tìm kiếm" onClick={() => setSourceJump(null)}>
+            {t.inbox.sourceFound}
+            <button aria-label={t.inbox.hideMatch} onClick={() => setSourceJump(null)}>
               <X size={14} />
             </button>
           </div>
@@ -215,7 +218,7 @@ export function UnifiedInbox({
           ) : (
             <>
               <div className="unified-list-heading">
-                <span>{query || appId || status !== "all" ? `${visible.length} tin nhắn phù hợp` : "Tin nhắn gần đây"}</span>
+                <span>{query || appId || status !== "all" ? plural(t.inbox.matching, visible.length) : t.inbox.recent}</span>
               </div>
               <ul className="unified-messages">
                 {visible.map((m) => {
@@ -258,12 +261,12 @@ export function UnifiedInbox({
                           {isUnread(m) ? (
                             <span className="unified-read-status unread">
                               <i aria-hidden="true" />
-                              Chưa đọc
+                              {t.common.unread}
                             </span>
                           ) : (
                             <span className="unified-read-status">
                               <Check size={12} />
-                              Đã đọc
+                              {t.common.read}
                             </span>
                           )}
                           <ChevronRight size={16} />
@@ -276,24 +279,24 @@ export function UnifiedInbox({
               {source.loading || refreshing ? (
                 <div className="unified-empty" role="status">
                   <Inbox size={28} />
-                  <h3>Đang tải hộp thư…</h3>
-                  <p>Đang đồng bộ tin nhắn từ các kênh đã kết nối.</p>
+                  <h3>{t.inbox.loadingTitle}</h3>
+                  <p>{t.inbox.loadingBody}</p>
                 </div>
               ) : (
                 !visible.length && (
                   <div className="unified-empty">
                     <MailOpen size={32} />
-                    <h3>{apps.length ? "Chưa có tin nhắn ở đây" : "Một hộp thư cho mọi kết nối"}</h3>
+                    <h3>{apps.length ? t.inbox.emptyTitle : t.inbox.noAppsTitle}</h3>
                     <p>
                       {query || appId || status !== "all"
-                        ? "Không có tin nhắn trong bộ lọc này. Thử bộ lọc hoặc từ khóa khác."
+                        ? t.inbox.emptyFiltered
                         : apps.length
-                          ? "Tin nhắn từ các kênh đã kết nối sẽ xuất hiện tại đây sau khi đồng bộ."
-                          : "Kết nối ứng dụng đầu tiên để nhận tin nhắn."}
+                          ? t.inbox.emptyConnected
+                          : t.inbox.emptyNoApps}
                     </p>
                     {!apps.length && (
                       <Link className="primary-button" href="/connect">
-                        Kết nối ứng dụng <ArrowUpRight size={16} />
+                        {t.inbox.connectApp} <ArrowUpRight size={16} />
                       </Link>
                     )}
                   </div>
@@ -304,7 +307,7 @@ export function UnifiedInbox({
         </div>
         <footer className="unified-footer">
           <span>
-            {unread} chưa đọc · {readCount} đã đọc
+            {fmt(t.inbox.footer, { unread, read: readCount })}
           </span>
         </footer>
       </section>

@@ -30,6 +30,9 @@ export const messages: Message[] = [
   { id: "m5", channel: "Teams", sender: "Bảo Trần", context: "Nhóm kỹ thuật", time: "Hôm qua", title: "Đã kiểm tra luồng đồng bộ", body: "Mình đã chạy lại luồng đồng bộ trên dữ liệu mẫu. Hai luồng chính đều ổn, còn trường hợp tin nhắn có file đính kèm sẽ kiểm tra thêm.", summary: "Hai luồng đồng bộ dữ liệu mẫu đã qua kiểm tra. File đính kèm đang được kiểm tra thêm." },
 ];
 
+// Stored in each task's `from` field for tasks the user adds by hand; shown through the dictionary.
+export const personalTaskSource = "Cá nhân";
+
 export type WorkSlot = { startsAt: string; endsAt: string };
 export type Task = { id: string; title: string; from: string; due: string; detail: string; messageId?: string; messageIds?: string[]; priority?: boolean; draft?: string; scheduledAt?: string; scheduleType?: "appointment" | "deadline"; estimatedMinutes?: number; workSlot?: WorkSlot };
 

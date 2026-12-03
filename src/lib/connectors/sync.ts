@@ -1,7 +1,12 @@
 import type { InboxApp, InboxData, InboxMessage } from "@/app/inbox-data";
+import { intlLocales, type Locale } from "@/lib/i18n/config";
+import { fmt } from "@/lib/i18n/format";
+import { serverDictionaryFor } from "@/lib/i18n/load";
 import { extractJiraTaskSuggestions } from "./jira";
 import { connectors } from "./registry";
 import { getOAuthAccounts } from "./oauth-accounts";
+import { localizePlaceholder } from "./placeholders";
+import { SyncError, encodeSyncError, localizeSyncError } from "./sync-error";
 import {
   getConnectedAccounts,
   getConnectedAccountById,
@@ -19,6 +24,7 @@ export interface ChannelSyncOutcome {
   channel: ChannelId;
   ok: boolean;
   count: number;
+  /** Encoded like sync_state.last_error; read it with localizeSyncError(). */
   error: string | null;
 }
 
@@ -53,7 +59,7 @@ export async function syncUserChannels(
       try {
         const result = await connector.sync(account, state?.cursor ?? null);
         if (!(await getConnectedAccountById(account.id))) {
-          return { channel: account.channel, ok: false, count: 0, error: "Kết nối đã thay đổi." };
+          return { channel: account.channel, ok: false, count: 0, error: encodeSyncError(new SyncError("connectionChanged")) };
         }
         await upsertMessages(result.messages, {
           connectionId: account.id,
@@ -72,7 +78,7 @@ export async function syncUserChannels(
           error: null,
         };
       } catch (err) {
-        const message = err instanceof Error ? err.message : "Không thể đồng bộ kênh này.";
+        const message = encodeSyncError(err);
         if (await getConnectedAccountById(account.id)) await upsertSyncState(account.id, { lastError: message });
         return {
           channel: account.channel,
@@ -91,15 +97,15 @@ export async function syncUserChannels(
           channel: targets[idx].channel,
           ok: false,
           count: 0,
-          error: item.reason instanceof Error ? item.reason.message : "Lỗi đồng bộ không xác định.",
+          error: encodeSyncError(item.reason, "unknown"),
         },
   );
 }
 
-function formatViTime(iso: string): string {
+function formatMessageTime(iso: string, locale: Locale): string {
   const ts = Date.parse(iso);
   if (!Number.isFinite(ts)) return "";
-  return new Date(ts).toLocaleString("vi-VN", {
+  return new Date(ts).toLocaleString(intlLocales[locale], {
     timeZone: "Asia/Ho_Chi_Minh",
     hour: "2-digit",
     minute: "2-digit",
@@ -108,27 +114,34 @@ function formatViTime(iso: string): string {
   });
 }
 
-export function unifiedToInboxMessage(m: UnifiedMessage): InboxMessage {
+export function unifiedToInboxMessage(m: UnifiedMessage, locale: Locale): InboxMessage {
+  // Connectors store fixed fallback text (placeholders.ts); show it in the reader's language.
+  const placeholders = serverDictionaryFor(locale).placeholders;
+  const label = (value: string) => localizePlaceholder(value, placeholders);
   const summary = m.bodyText.replace(/\s+/g, " ").trim().slice(0, 180);
-  const metaLabel = CHANNEL_META[m.channel]?.name ?? m.channel;
-  const context =
-    m.layout === "work-item"
-      ? [m.meta?.issueKey, m.meta?.status, m.meta?.spaceKey].filter(Boolean).join(" · ") || metaLabel
-      : m.senderAddress || metaLabel;
+  const title = label(m.threadTitle);
 
   const meta = m.meta ? { ...m.meta } : undefined;
   if (meta && "bodyHtml" in meta) delete meta.bodyHtml;
+  if (meta?.status) meta.status = label(meta.status);
+  if (meta?.comments) meta.comments = meta.comments.map((comment) => ({ ...comment, author: label(comment.author) }));
+
+  const metaLabel = CHANNEL_META[m.channel]?.name ?? m.channel;
+  const context =
+    m.layout === "work-item"
+      ? [meta?.issueKey, meta?.status, meta?.spaceKey].filter(Boolean).join(" · ") || metaLabel
+      : m.senderAddress || metaLabel;
 
   return {
     id: m.id,
     appId: m.channel,
-    sender: m.senderName,
+    sender: label(m.senderName),
     context,
-    time: formatViTime(m.sentAt),
+    time: formatMessageTime(m.sentAt, locale),
     sentAt: m.sentAt,
-    title: m.threadTitle,
+    title,
     body: m.bodyText,
-    summary: summary || m.threadTitle,
+    summary: summary || title,
     unread: !m.isRead,
     layout: m.layout,
     sourceUrl: m.sourceUrl,
@@ -151,8 +164,10 @@ export interface LiveWorkspacePayload {
   }>;
 }
 
-export async function buildLiveInboxData(userId: string, options?: { excludeChannels?: ChannelId[] }): Promise<LiveWorkspacePayload> {
-  const excluded = new Set(options?.excludeChannels ?? []);
+export async function buildLiveInboxData(userId: string, options: { locale: Locale; excludeChannels?: ChannelId[] }): Promise<LiveWorkspacePayload> {
+  const { locale } = options;
+  const text = serverDictionaryFor(locale);
+  const excluded = new Set(options.excludeChannels ?? []);
   const [accounts, syncMap] = await Promise.all([getOAuthAccounts(userId), listSyncStates(userId)]);
   const connected = accounts.filter(account => !excluded.has(account.channel));
 
@@ -173,7 +188,7 @@ export async function buildLiveInboxData(userId: string, options?: { excludeChan
     .map((s) => CHANNEL_META[s.channel]?.name ?? s.channel);
 
   const errorBanner = failingChannels.length
-    ? `Một số kênh cần kiểm tra (${failingChannels.join(", ")}). Các kênh khác vẫn hoạt động bình thường.`
+    ? fmt(text.feeds.channelsFailing, { channels: failingChannels.join(", ") })
     : "";
 
   const counts = new Map<ChannelId, number>();
@@ -184,11 +199,14 @@ export async function buildLiveInboxData(userId: string, options?: { excludeChan
   return {
     inbox: {
       apps,
-      messages: allMessages.map(unifiedToInboxMessage),
+      messages: allMessages.map((message) => unifiedToInboxMessage(message, locale)),
       loading: false,
       error: errorBanner,
     },
-    jiraSuggestions: extractJiraTaskSuggestions(allMessages),
+    jiraSuggestions: extractJiraTaskSuggestions(allMessages).map((suggestion) => ({
+      ...suggestion,
+      status: localizePlaceholder(suggestion.status, text.placeholders),
+    })),
     accounts: connected.map((acc) => {
       const sync = syncMap[acc.channel];
       return {
@@ -198,7 +216,7 @@ export async function buildLiveInboxData(userId: string, options?: { excludeChan
         externalAccountId: acc.externalAccountId,
         needsReconnect: acc.needsReconnect || Boolean(sync?.needsReconnect),
         lastSyncedAt: sync?.lastSyncedAt ?? null,
-        lastError: sync?.lastError ?? null,
+        lastError: sync?.lastError ? localizeSyncError(sync.lastError, text.syncErrors) : null,
         messageCount: counts.get(acc.channel) ?? 0,
       };
     }),

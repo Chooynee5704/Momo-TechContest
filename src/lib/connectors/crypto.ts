@@ -1,4 +1,6 @@
 import { createCipheriv, createDecipheriv, createHash, createHmac, randomBytes, timingSafeEqual } from "node:crypto";
+import { PLACEHOLDERS } from "./placeholders";
+import { SyncError } from "./sync-error";
 
 export function getEncryptionKey(): Buffer | null {
   const raw = process.env.LIFE_INBOX_OAUTH_KEY?.trim();
@@ -10,7 +12,7 @@ export function getEncryptionKey(): Buffer | null {
 export function requireEncryptionKey(): Buffer {
   const key = getEncryptionKey();
   if (!key) {
-    throw new Error("Thiếu LIFE_INBOX_OAUTH_KEY (32 byte base64) để mã hóa thông tin kết nối.");
+    throw new SyncError("missingEncryptionKey");
   }
   return key;
 }
@@ -27,7 +29,7 @@ export function encryptSecret(plaintext: string, aad: string, keyOverride?: Buff
 export function decryptSecret(encoded: string, aad: string, keyOverride?: Buffer): string {
   const key = keyOverride ?? requireEncryptionKey();
   const parts = encoded.split(".");
-  if (parts.length !== 3) throw new Error("Định dạng dữ liệu mã hóa không hợp lệ.");
+  if (parts.length !== 3) throw new SyncError("invalidEncryptedData");
   const [iv, tag, data] = parts.map((part) => Buffer.from(part, "base64url"));
   const decipher = createDecipheriv("aes-256-gcm", key, iv);
   decipher.setAAD(Buffer.from(aad, "utf8"));
@@ -72,7 +74,7 @@ export function stripHtml(input: string): string {
 
 export function parseSenderHeader(raw: string): { name: string; address?: string } {
   const cleaned = raw.trim();
-  if (!cleaned) return { name: "Không rõ người gửi" };
+  if (!cleaned) return { name: PLACEHOLDERS.unknownSender };
   const match = cleaned.match(/^(?:"?([^"<]+?)"?\s*)?<([^>]+)>$/);
   if (match) {
     const name = match[1]?.trim();

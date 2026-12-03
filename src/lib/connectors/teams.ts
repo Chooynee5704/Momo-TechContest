@@ -1,4 +1,6 @@
 import { stripHtml } from "./crypto";
+import { PLACEHOLDERS } from "./placeholders";
+import { SyncError } from "./sync-error";
 import { ensureFreshAccessToken } from "./token-manager";
 import type { ConnectedAccount, Connector, SyncResult, UnifiedMessage } from "./types";
 
@@ -40,7 +42,7 @@ export function resolveTeamsChatTitle(chat: TeamsRawChat, currentUserId?: string
     (member) => member.displayName && (!currentUserId || member.userId !== currentUserId),
   );
   if (other?.displayName) return other.displayName;
-  return "Trò chuyện Teams";
+  return PLACEHOLDERS.teamsChat;
 }
 
 export function mapTeamsMessage(
@@ -93,9 +95,9 @@ export const teamsConnector: Connector = {
       const res = await fetch(url, { headers, cache: "no-store", signal: AbortSignal.timeout(15000) });
       if (!res.ok) {
         if (res.status === 403 || res.status === 401) {
-          throw new Error("Tài khoản không có quyền Chat.Read hoặc cần quản trị viên công ty phê duyệt.");
+          throw new SyncError("teamsNoChatRead");
         }
-        throw new Error(`Teams Graph API lỗi HTTP ${res.status}`);
+        throw new SyncError("httpError", { api: "Teams Graph API", status: res.status });
       }
       return (await res.json()) as T;
     }
