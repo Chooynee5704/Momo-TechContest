@@ -44,5 +44,6 @@ export function AccountForm({ mode }: { mode: "login" | "register" }) {
     <p className="entry-switch">{registering ? "Đã có tài khoản?" : "Chưa có tài khoản?"}{" "}
       <Link href={registering ? "/login" : "/register"}>{registering ? "Đăng nhập" : "Tạo tài khoản"}</Link>
     </p>
+    <p className="entry-switch"><Link href="/about">Giới thiệu</Link> · <Link href="/privacy">Quyền riêng tư</Link></p>
   </>;
 }

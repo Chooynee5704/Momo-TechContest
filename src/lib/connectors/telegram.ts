@@ -137,7 +137,7 @@ export async function startTelegramLogin(userId: string, phone: string): Promise
     await client.connect();
     const sent = await client.sendCode(creds, normalizedPhone);
     const sessionString = client.session.save();
-    saveTelegramPendingAuth({
+    await saveTelegramPendingAuth({
       userId,
       phone: normalizedPhone,
       phoneCodeHash: sent.phoneCodeHash,
@@ -156,7 +156,7 @@ export async function verifyTelegramCode(
 ): Promise<{ status: "connected" | "needs_password" }> {
   const creds = getTelegramAppCredentials();
   if (!creds) throw new Error("Thiếu cấu hình Telegram API trên server.");
-  const pending = getTelegramPendingAuth(userId);
+  const pending = await getTelegramPendingAuth(userId);
   if (!pending) throw new Error("Phiên xác thực đã hết hạn. Vui lòng nhập lại số điện thoại.");
 
   const cleanedCode = code.trim();
@@ -182,7 +182,7 @@ export async function verifyTelegramCode(
       const msg = err instanceof Error ? err.message : String(err);
       if (/SESSION_PASSWORD_NEEDED/i.test(msg)) {
         const updatedSession = client.session.save();
-        saveTelegramPendingAuth({
+        await saveTelegramPendingAuth({
           userId,
           phone: pending.phone,
           phoneCodeHash: pending.phoneCodeHash,
@@ -196,14 +196,14 @@ export async function verifyTelegramCode(
 
     const finalSession = client.session.save();
     const sessionEnc = encryptSecret(finalSession, tokenAad(userId, "telegram", "meta"));
-    upsertConnectedAccount({
+    await upsertConnectedAccount({
       userId,
       channel: "telegram",
       externalAccountId: pending.phone,
       metaJson: JSON.stringify({ stringSessionEnc: sessionEnc, phone: pending.phone }),
       needsReconnect: false,
     });
-    deleteTelegramPendingAuth(userId);
+    await deleteTelegramPendingAuth(userId);
     return { status: "connected" };
   } finally {
     await client.disconnect().catch(() => {});
@@ -213,7 +213,7 @@ export async function verifyTelegramCode(
 export async function verifyTelegramPassword(userId: string, password: string): Promise<{ status: "connected" }> {
   const creds = getTelegramAppCredentials();
   if (!creds) throw new Error("Thiếu cấu hình Telegram API trên server.");
-  const pending = getTelegramPendingAuth(userId);
+  const pending = await getTelegramPendingAuth(userId);
   if (!pending || pending.stage !== "password") {
     throw new Error("Không tìm thấy phiên chờ mật khẩu hai bước. Vui lòng bắt đầu lại.");
   }
@@ -239,14 +239,14 @@ export async function verifyTelegramPassword(userId: string, password: string): 
 
     const finalSession = client.session.save();
     const sessionEnc = encryptSecret(finalSession, tokenAad(userId, "telegram", "meta"));
-    upsertConnectedAccount({
+    await upsertConnectedAccount({
       userId,
       channel: "telegram",
       externalAccountId: pending.phone,
       metaJson: JSON.stringify({ stringSessionEnc: sessionEnc, phone: pending.phone }),
       needsReconnect: false,
     });
-    deleteTelegramPendingAuth(userId);
+    await deleteTelegramPendingAuth(userId);
     return { status: "connected" };
   } finally {
     await client.disconnect().catch(() => {});
@@ -254,8 +254,8 @@ export async function verifyTelegramPassword(userId: string, password: string): 
 }
 
 export async function disconnectTelegram(userId: string): Promise<void> {
-  const account = getConnectedAccount(userId, "telegram");
-  deleteTelegramPendingAuth(userId);
+  const account = await getConnectedAccount(userId, "telegram");
+  await deleteTelegramPendingAuth(userId);
   if (!account) return;
 
   const creds = getTelegramAppCredentials();
@@ -279,7 +279,7 @@ export async function disconnectTelegram(userId: string): Promise<void> {
       // Best effort remote logout; always delete local StringSession
     }
   }
-  deleteConnectedAccount(userId, "telegram");
+  await deleteConnectedAccount(userId, "telegram");
 }
 
 export const telegramConnector: Connector = {

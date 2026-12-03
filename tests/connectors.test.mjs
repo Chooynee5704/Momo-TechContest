@@ -74,6 +74,75 @@ after(() => {
   }
 });
 
+test("Jira privacy reports the oldest stored data and erases issues for closed or updated accounts", async () => {
+  const { reportJiraPersonalData } = await import("../src/lib/connectors/jira-privacy.ts");
+  const { jiraIssueSubjects } = jiraMod;
+  process.env.LIFE_INBOX_ATLASSIAN_CLIENT_ID = "jira-test-client";
+  process.env.LIFE_INBOX_ATLASSIAN_CLIENT_SECRET = "jira-test-secret";
+  dbMod.getDb().prepare("INSERT INTO users VALUES (?, ?, ?, ?, ?, ?)").run(
+    "jira-privacy-test", "Test", "jira-privacy@example.com", "salt", "hash", null,
+  );
+  const userId = "jira-privacy-test";
+  const account = await storeMod.upsertConnectedAccount({
+    userId,
+    channel: "jira",
+    accessTokenEnc: cryptoMod.encryptSecret("jira-access", tokenMod.tokenAad(userId, "jira", "access")),
+    metaJson: JSON.stringify({ oauthClientId: "jira-test-client" }),
+  });
+  const closed = "5be24ba3f91c106033269289";
+  const active = "5be24ad8b1653240376955d2";
+  const updated = "updated-account";
+  const issue = (key, assignee) => ({
+    id: key, key,
+    fields: {
+      summary: key,
+      assignee: { accountId: assignee },
+      description: { type: "mention", attrs: { id: active, text: "@Active" } },
+      comment: { comments: [{ id: "1", author: { accountId: assignee }, body: "test", created: "2026-12-01" }] },
+    },
+  });
+  const closedIssue = issue("TEST-1", closed);
+  const updatedIssue = issue("TEST-2", updated);
+  const oldest = Date.now() - 10_000;
+  async function save(issues, retrievedAt) {
+    await storeMod.upsertMessages(
+      issues.flatMap(item => jiraMod.mapJiraIssueToMessages(userId, "https://example.atlassian.net", active, item)),
+      {
+        connectionId: account.id,
+        jiraPrivacy: {
+          retrievedAt,
+          subjectsByThread: new Map(issues.map(item => [item.key, jiraIssueSubjects(item, active)])),
+        },
+      },
+    );
+  }
+  await save([closedIssue], oldest);
+  await save([closedIssue, updatedIssue], oldest + 1000);
+  const report = await reportJiraPersonalData(async (url, request) => {
+    assert.equal(url, "https://api.atlassian.com/app/report-accounts/");
+    assert.equal(request.headers.Authorization, "Bearer jira-access");
+    const { accounts } = JSON.parse(request.body);
+    assert.equal(accounts.length, 3);
+    assert.equal(accounts.find(item => item.accountId === active).updatedAt, new Date(oldest).toISOString());
+    return Response.json({ accounts: [{ accountId: closed, status: "closed" }, { accountId: updated, status: "updated" }] }, {
+      headers: { "Cycle-Period": "3" },
+    });
+  });
+  assert.deepEqual(report, { reported: 3, erased: 2, deferred: false });
+  assert.equal((await storeMod.listUserMessages(userId)).length, 0);
+  await save([closedIssue, updatedIssue], oldest);
+  assert.equal((await storeMod.listUserMessages(userId)).length, 0);
+  await save([closedIssue, updatedIssue], Date.now() + 1);
+  assert.deepEqual(new Set((await storeMod.listUserMessages(userId)).map(item => item.threadId)), new Set(["TEST-2"]));
+  assert.deepEqual(await reportJiraPersonalData(() => assert.fail("should wait for Cycle-Period")), {
+    reported: 0, erased: 0, deferred: false,
+  });
+  const stored = dbMod.getDb().prepare("SELECT next_report_at, erased_at FROM jira_privacy_reports WHERE erased_at > 0").all();
+  assert.ok(stored.every(row => row.next_report_at - row.erased_at === 3 * 86_400_000));
+  await storeMod.deleteConnectedAccount(userId, "jira");
+  assert.equal(dbMod.getDb().prepare("SELECT COUNT(*) AS count FROM jira_issue_subjects").get().count, 0);
+});
+
 test("AES-256-GCM encryption enforces AAD and timingSafeEqualText rejects mismatches", () => {
   const enc = cryptoMod.encryptSecret("top-secret-token", "u1:gmail:access");
   assert.equal(cryptoMod.decryptSecret(enc, "u1:gmail:access"), "top-secret-token");
@@ -275,8 +344,8 @@ test("Messenger webhook verifies GET challenge, HMAC SHA-256 raw body, skips is_
 });
 
 test("SQLite deduplicates re-synced messages, preserves local read state, and isolates failing connectors", async () => {
-  const gmailAcc = storeMod.upsertConnectedAccount({ userId: "u1", channel: "gmail", externalAccountId: "an@gmail.com" });
-  const jiraAcc = storeMod.upsertConnectedAccount({ userId: "u1", channel: "jira", externalAccountId: "acme" });
+  const gmailAcc = await storeMod.upsertConnectedAccount({ userId: "u1", channel: "gmail", externalAccountId: "an@gmail.com" });
+  const jiraAcc = await storeMod.upsertConnectedAccount({ userId: "u1", channel: "jira", externalAccountId: "acme" });
 
   const sampleJiraMsg = {
     id: "jira:MOMO-99",
@@ -302,11 +371,11 @@ test("SQLite deduplicates re-synced messages, preserves local read state, and is
 
   assert.equal(outcomes.find((o) => o.channel === "gmail")?.ok, false);
   assert.equal(outcomes.find((o) => o.channel === "jira")?.ok, true);
-  assert.match(storeMod.getSyncState(gmailAcc.id).lastError, /Gmail API 503/);
-  assert.equal(storeMod.getSyncState(jiraAcc.id).cursor, "cur-1");
+  assert.match((await storeMod.getSyncState(gmailAcc.id)).lastError, /Gmail API 503/);
+  assert.equal((await storeMod.getSyncState(jiraAcc.id)).cursor, "cur-1");
 
   // Mark Jira message read locally, then re-sync the same message -> no duplicate & stays read
-  storeMod.markMessageRead("u1", "jira:MOMO-99", true);
+  await storeMod.markMessageRead("u1", "jira:MOMO-99", true);
   await syncMod.syncUserChannels("u1", {
     connectorsMap: {
       jira: { id: "jira", mode: "oauth", async sync() { return { messages: [sampleJiraMsg], nextCursor: "cur-2" }; } },
@@ -314,14 +383,24 @@ test("SQLite deduplicates re-synced messages, preserves local read state, and is
     channels: ["jira"],
   });
 
-  const saved = storeMod.listUserMessages("u1", { channels: ["jira"] });
+  const saved = await storeMod.listUserMessages("u1", { channels: ["jira"] });
   assert.equal(saved.length, 1);
   assert.equal(saved[0].isRead, true);
+
+  dbMod.getDb().prepare(
+    "INSERT INTO users (id, name, email, salt, password_hash) VALUES (?, ?, ?, ?, ?)",
+  ).run("u2", "User Two", "two@example.com", "salt", "hash");
+  await storeMod.upsertMessages([{ ...sampleJiraMsg, userId: "u2", bodyText: "Second user's copy" }]);
+  const secondUserMessages = await storeMod.listUserMessages("u2", { channels: ["jira"] });
+  assert.equal(secondUserMessages[0].id, saved[0].id);
+  assert.equal(secondUserMessages[0].bodyText, "Second user's copy");
+  assert.equal(secondUserMessages[0].isRead, false);
+  assert.equal((await storeMod.listUserMessages("u1", { channels: ["jira"] }))[0].bodyText, saved[0].bodyText);
 });
 
 test("Token manager refreshes when <60s remain and marks needsReconnect on rejected refresh token", async () => {
   const now = Date.now();
-  const acc = storeMod.upsertConnectedAccount({
+  const acc = await storeMod.upsertConnectedAccount({
     userId: "u1",
     channel: "gmail",
     accessTokenEnc: cryptoMod.encryptSecret("old-access", tokenMod.tokenAad("u1", "gmail", "access")),
@@ -337,7 +416,7 @@ test("Token manager refreshes when <60s remain and marks needsReconnect on rejec
       }),
     tokenMod.ReconnectRequiredError,
   );
-  assert.equal(storeMod.getConnectedAccount("u1", "gmail").needsReconnect, true);
+  assert.equal((await storeMod.getConnectedAccount("u1", "gmail")).needsReconnect, true);
 });
 
 

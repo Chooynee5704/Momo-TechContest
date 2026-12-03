@@ -4,12 +4,7 @@ const channels = [
   { logo: "gmail.svg", tint: "warm" },
   { logo: "outlook.svg", tint: "blue" },
   { logo: "slack.svg", tint: "warm" },
-  { logo: "whatsapp.svg", tint: "green" },
-  { logo: "telegram.svg", tint: "blue" },
-  { logo: "zalo.png", tint: "blue" },
-  { logo: "discord.svg", tint: "blue" },
-  { logo: "messenger.png", tint: "blue" },
-  { logo: "teams.svg", tint: "blue" },
+  { logo: "jira.svg", tint: "blue" },
 ];
 const rows = Array.from({ length: 12 }, (_, row) =>
   Array.from({ length: 7 }, (_, col) => channels[(col * 2 + row * 3) % channels.length]),

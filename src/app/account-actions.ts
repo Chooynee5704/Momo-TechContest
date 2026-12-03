@@ -23,6 +23,7 @@ export async function submitAccount(mode: "login" | "register", _state: FormStat
   if (!password || password.length > 128) return { error: "Nhập mật khẩu từ 1 đến 128 ký tự." };
 
   let id: string | null;
+  let nextPage = "/connect";
   if (mode === "register") {
     if (!name || name.length > 80) return { error: "Nhập tên từ 1 đến 80 ký tự." };
     if (password.length < 8) return { error: "Tạo mật khẩu có ít nhất 8 ký tự." };
@@ -33,10 +34,11 @@ export async function submitAccount(mode: "login" | "register", _state: FormStat
     if (result.limited) return { error: "Bạn đã thử quá nhiều lần. Hãy thử lại sau 15 phút." };
     id = result.id ?? null;
     if (!id) return { error: "Email hoặc mật khẩu chưa đúng." };
+    if (result.hasOpenedWorkspace) nextPage = "/";
   }
 
   await startSession(id);
-  redirect("/connect");
+  redirect(nextPage);
 }
 
 export async function startProvider(id: ProviderId) {
@@ -45,21 +47,21 @@ export async function startProvider(id: ProviderId) {
   if (!user) redirect("/login");
   if (!isOAuthProvider(id)) redirect("/connect/" + id);
   const config = providerConfig(id);
-  if (!config) redirect("/connect/" + id);
+  if (!config) redirect(id === "teams" ? "/connect" : "/connect/" + id);
 
   const requestHeaders = await headers();
   const requestHost = requestHeaders.get("x-forwarded-host") ?? requestHeaders.get("host");
   if (requestHost !== new URL(config.origin).host) redirect("/connect/" + id + "?reason=origin");
 
   const authorization = createAuthorization(config);
-  saveProviderAttempt(user.sessionHash, id, authorization.state, authorization.verifier);
+  await saveProviderAttempt(user.sessionHash, id, authorization.state, authorization.verifier);
   redirect(authorization.url.href);
 }
 
 export async function openWorkspace() {
   const user = await getUser();
   if (!user) redirect("/login");
-  if (user.selection === null) saveChannels(user.id, []);
+  if (user.selection === null) await saveChannels(user.id, []);
   redirect("/");
 }
 

@@ -15,23 +15,27 @@ import {
 } from "lucide-react";
 import { AppIcon } from "./app-icon";
 import type { InboxApp, InboxMessage } from "./inbox-data";
+import type { ChannelId } from "@/lib/connectors/types";
+import { EmailDraft } from "./email-draft";
 
 export function MessageDetail({
   message,
   app,
   back,
   onCreateTask,
+  allowedLiveAiChannels,
 }: {
   message: InboxMessage;
   app: InboxApp;
   back: () => void;
   onCreateTask?: (message: InboxMessage) => void;
+  allowedLiveAiChannels: ChannelId[];
 }) {
   const layout =
     message.layout ??
     (["gmail", "email", "outlook"].includes(app.id.toLowerCase())
       ? "email"
-      : ["jira", "confluence"].includes(app.id.toLowerCase())
+      : app.id.toLowerCase() === "jira"
         ? "work-item"
         : "chat");
 
@@ -87,6 +91,9 @@ export function MessageDetail({
             </div>
             <time>{message.time}</time>
           </div>
+          {(message.appId === "gmail" || message.appId === "outlook") && (
+            <EmailDraft key={message.id} messageId={message.id} allowedLiveChannels={allowedLiveAiChannels} />
+          )}
           <p className="email-body">{message.body}</p>
         </div>
       ) : layout === "work-item" ? (

@@ -1,6 +1,23 @@
 .task-canvas { padding-bottom: 24px; }
-.task-page-heading { display: flex; align-items: center; justify-content: space-between; gap: 16px; }
-.task-page-heading .primary-button { flex: none; }
+.task-page-heading { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 16px; }
+.task-page-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.task-page-actions .task-new-button { color: var(--ink); background: var(--surface); border: 1px solid var(--line); }
+.task-page-actions .task-new-button:hover { background: var(--raised); }
+.task-page-actions button:disabled { opacity: .7; cursor: wait; }
+.task-import-feedback { margin: -10px 0 16px; color: var(--muted); font-size: 13px; }
+.task-import-feedback.is-error { color: var(--error); }
+.task-plan-hours { display: flex; flex-wrap: wrap; align-items: end; gap: 12px; margin-bottom: 16px; }
+.task-plan-hours label { min-width: 0; flex: 1 1 110px; font-size: 12px; }
+.task-plan-hours input { margin-top: 6px; }
+.task-plan-hours > span { padding-block: 10px; color: var(--muted); font-size: 12px; }
+.task-plan-entries { list-style: none; margin: 12px 0; padding: 0; border-top: 1px solid var(--line); }
+.task-plan-entries li { display: flex; flex-wrap: wrap; gap: 6px 18px; padding-block: 12px; border-bottom: 1px solid var(--line); }
+.task-plan-entries time { flex: 0 0 135px; color: var(--ink); font-size: 13px; font-variant-numeric: tabular-nums; }
+.task-plan-entries li > div { min-width: 0; flex: 1 1 150px; overflow-wrap: anywhere; }
+.task-plan-entries strong { font-size: 13px; }
+.task-plan-entries small { display: block; margin-top: 4px; color: var(--muted); font-size: 11px; }
+.task-plan-entries small > span, .task-plan-unplaced { color: var(--error); }
+.task-plan-unplaced { margin-block: 12px; font-size: 12px; }
 .task-desk.unified-inbox { display: grid; grid-template-columns: minmax(0, 1.1fr) minmax(340px, .9fr); margin-top: 0; min-height: 540px; }
 .task-index { min-width: 0; }
 .task-index-toolbar { display: flex; padding: 20px 24px; border-bottom: 1px solid var(--line-dim); }

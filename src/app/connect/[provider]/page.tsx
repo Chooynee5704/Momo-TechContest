@@ -3,8 +3,8 @@ import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 import { ArrowLeft, ArrowUpRight } from "lucide-react";
 import { getProviderConnections, getUser } from "@/lib/accounts";
-import { getTelegramAppCredentials } from "@/lib/connectors/telegram";
-import { providerConfig } from "@/lib/provider-oauth";
+import { microsoftPersonalOnly, providerConfig } from "@/lib/provider-oauth";
+import { startProvider } from "../../account-actions";
 import { AppIcon } from "../../app-icon";
 import { EntryShell } from "../../entry-shell";
 import { isProvider, providers } from "../providers";
@@ -23,11 +23,9 @@ export default async function ProviderPage({ params, searchParams }: {
   const { reason } = await searchParams;
   const provider = providers[id];
   const config = providerConfig(id);
-  const connected = getProviderConnections(user.id).includes(id);
-  const publicOrigin = (process.env.LIFE_INBOX_PUBLIC_ORIGIN ?? "https://<your-domain>").replace(/\/$/, "");
-  const webhookUrl = provider.mode === "webhook" || id === "slack" ? `${publicOrigin}/api/webhooks/${id}` : undefined;
-
-  const isCustomSetup = id === "telegram" || id === "zalo" || id === "messenger" || id === "slack";
+  const connected = (await getProviderConnections(user.id)).includes(id);
+  if (id === "teams" && !config) notFound();
+  const showJiraGuide = id === "atlassian" && config && reason !== "origin";
   const note =
     config && reason === "origin"
       ? "Hãy mở Life inbox qua địa chỉ đã đăng ký để giữ phiên đăng nhập khi quay lại từ nền tảng."
@@ -43,39 +41,42 @@ export default async function ProviderPage({ params, searchParams }: {
           <AppIcon app={{ id: provider.channels[0], name: provider.label, logo: provider.logo }} />
         </span>
         <h1>Kết nối {provider.label}</h1>
-        <p>{provider.account}</p>
+        <p>{showJiraGuide ? "Đồng bộ issue và bình luận bạn có quyền xem." : id === "outlook" && microsoftPersonalOnly() ? "Tài khoản Microsoft cá nhân" : provider.account}</p>
       </div>
 
-      {isCustomSetup ? (
-        <ChannelSetup
-          providerId={id}
-          connected={connected}
-          webhookUrl={webhookUrl}
-          hasTelegramCreds={id === "telegram" ? Boolean(getTelegramAppCredentials()) : undefined}
-        />
-      ) : (
-        <>
-          <div className="provider-note">
-            <h2>{config && reason === "origin" ? "Mở đúng địa chỉ Life inbox" : "Cấu hình OAuth trên server"}</h2>
+      <>
+          {showJiraGuide ? (
+            <div className="provider-note" role={reason === "jira_workspace" ? "alert" : undefined}>
+              <h2>{reason === "jira_workspace" ? "Chưa có workspace Jira để kết nối" : "Cần quyền truy cập một workspace Jira"}</h2>
+              <p>Chọn tài khoản Atlassian mở được Jira tại địa chỉ <strong>*.atlassian.net</strong>.</p>
+              <p>Nếu Atlassian báo <strong>Access denied</strong>, hãy quay lại và dùng tài khoản đã có quyền, nhờ quản trị viên mời bạn hoặc tạo workspace Free.</p>
+              <div className="provider-note-actions">
+                <a className="text-button" href="https://home.atlassian.com/" target="_blank" rel="noreferrer">Mở Atlassian Home <ArrowUpRight size={14} /></a>
+                <a className="text-button" href="https://www.atlassian.com/try/cloud/signup?bundle=jira-software&edition=free&skipBundleSelection=true" target="_blank" rel="noreferrer">Tạo Jira Free <ArrowUpRight size={14} /></a>
+              </div>
+            </div>
+          ) : <div className="provider-note">
+            <h2>{config ? "Đăng nhập và cấp quyền chỉ đọc" : "Kênh đang chờ cấu hình OAuth"}</h2>
             <p>{note}</p>
             {provider.envHint.length > 0 && (
               <p className="provider-env-hint">
                 Biến môi trường: {provider.envHint.map((env) => <code key={env}>{env}</code>)}
               </p>
             )}
-          </div>
+          </div>}
           {config && reason === "origin" ? (
             <a className="primary-button entry-submit provider-action" href={new URL("/connect", config.origin).href}>
               Mở Life inbox <ArrowUpRight size={17} />
             </a>
+          ) : config ? (
+            <form action={startProvider.bind(null, id)}><button className="primary-button entry-submit" type="submit">{showJiraGuide ? "Tiếp tục đến Atlassian" : `Đăng nhập ${provider.label}`}<ArrowUpRight size={17} /></button></form>
           ) : (
             <a className="primary-button entry-submit provider-action" href={provider.help} target="_blank" rel="noreferrer">
               Hướng dẫn từ {provider.service} <ArrowUpRight size={17} />
             </a>
           )}
           <ChannelSetup providerId={id} connected={connected} />
-        </>
-      )}
+      </>
     </EntryShell>
   );
 }

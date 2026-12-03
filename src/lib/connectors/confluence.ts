@@ -98,7 +98,7 @@ export async function searchConfluencePages(
   question: string,
   options?: { fetchImpl?: typeof fetch },
 ): Promise<ConfluenceCitation[]> {
-  const account = getConnectedAccount(userId, "confluence");
+  const account = await getConnectedAccount(userId, "confluence");
   if (!account || account.needsReconnect) return [];
   const meta = parseAtlassianMeta(account.metaJson);
   if (!meta) return [];

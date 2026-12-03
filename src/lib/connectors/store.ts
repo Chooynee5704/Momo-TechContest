@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
-import { getDb } from "@/lib/db";
-import type { ChannelId, ConnectedAccount, SyncState, UnifiedMessage, WorkItemMeta } from "./types";
+import { appDb } from "@/lib/db";
+import { jiraPrivacyFingerprint } from "./crypto";
+import type { ChannelId, ConnectedAccount, SyncResult, SyncState, UnifiedMessage, WorkItemMeta } from "./types";
 
 function mapAccountRow(row: Record<string, unknown>): ConnectedAccount {
   return {
@@ -26,9 +27,12 @@ function mapMessageRow(row: Record<string, unknown>): UnifiedMessage {
       meta = undefined;
     }
   }
+  const userId = String(row.user_id);
+  const storedId = String(row.id);
+  const prefix = userId + ":";
   return {
-    id: String(row.id),
-    userId: String(row.user_id),
+    id: storedId.startsWith(prefix) ? storedId.slice(prefix.length) : storedId,
+    userId,
     channel: String(row.channel) as ChannelId,
     externalId: String(row.external_id),
     threadId: String(row.thread_id),
@@ -44,7 +48,7 @@ function mapMessageRow(row: Record<string, unknown>): UnifiedMessage {
   };
 }
 
-export function upsertConnectedAccount(input: {
+export async function upsertConnectedAccount(input: {
   userId: string;
   channel: ChannelId;
   externalAccountId?: string;
@@ -53,13 +57,15 @@ export function upsertConnectedAccount(input: {
   expiresAt?: number | null;
   metaJson?: string | null;
   needsReconnect?: boolean;
-}): ConnectedAccount {
-  const db = getDb();
-  const now = Date.now();
-  const existing = getConnectedAccount(input.userId, input.channel);
-  const id = existing?.id ?? randomUUID();
+}): Promise<ConnectedAccount> {
+  const existing = await getConnectedAccount(input.userId, input.channel);
+  await appDb.batch(accountStatements(input, existing?.externalAccountId));
+  return (await getConnectedAccount(input.userId, input.channel))!;
+}
 
-  db.prepare(`
+function accountStatements(input: Parameters<typeof upsertConnectedAccount>[0], knownAccountId = "") {
+  return [{
+    sql: `
     INSERT INTO connected_accounts (
       id, user_id, channel, external_account_id,
       access_token_enc, refresh_token_enc, expires_at,
@@ -73,63 +79,52 @@ export function upsertConnectedAccount(input: {
       meta_json = COALESCE(excluded.meta_json, connected_accounts.meta_json),
       needs_reconnect = excluded.needs_reconnect,
       updated_at = excluded.updated_at
-  `).run(
-    id,
-    input.userId,
-    input.channel,
-    input.externalAccountId ?? existing?.externalAccountId ?? "",
-    input.accessTokenEnc ?? null,
-    input.refreshTokenEnc ?? null,
-    input.expiresAt ?? null,
-    input.metaJson ?? null,
-    input.needsReconnect ? 1 : 0,
-    now,
-  );
-
-  db.prepare(`
-    INSERT INTO sync_state (account_id, cursor, last_synced_at, last_error)
-    VALUES (?, NULL, NULL, NULL)
-    ON CONFLICT(account_id) DO NOTHING
-  `).run(id);
-
-  return getConnectedAccount(input.userId, input.channel)!;
+  `,
+    args: [randomUUID(), input.userId, input.channel, input.externalAccountId ?? knownAccountId, input.accessTokenEnc ?? null,
+      input.refreshTokenEnc ?? null, input.expiresAt ?? null, input.metaJson ?? null, input.needsReconnect ? 1 : 0, Date.now()],
+  }, {
+    sql: `INSERT INTO sync_state (account_id, cursor, last_synced_at, last_error)
+      SELECT id, NULL, NULL, NULL FROM connected_accounts WHERE user_id = ? AND channel = ?
+      ON CONFLICT(account_id) DO NOTHING`,
+    args: [input.userId, input.channel],
+  }];
 }
 
-export function getConnectedAccount(userId: string, channel: ChannelId): ConnectedAccount | null {
-  const row = getDb()
+export async function getConnectedAccount(userId: string, channel: ChannelId): Promise<ConnectedAccount | null> {
+  const row = await appDb
     .prepare("SELECT * FROM connected_accounts WHERE user_id = ? AND channel = ?")
     .get(userId, channel) as Record<string, unknown> | undefined;
   return row ? mapAccountRow(row) : null;
 }
 
-export function getConnectedAccountById(accountId: string): ConnectedAccount | null {
-  const row = getDb()
+export async function getConnectedAccountById(accountId: string): Promise<ConnectedAccount | null> {
+  const row = await appDb
     .prepare("SELECT * FROM connected_accounts WHERE id = ?")
     .get(accountId) as Record<string, unknown> | undefined;
   return row ? mapAccountRow(row) : null;
 }
 
-export function getConnectedAccounts(userId: string): ConnectedAccount[] {
-  const rows = getDb()
+export async function getConnectedAccounts(userId: string): Promise<ConnectedAccount[]> {
+  const rows = await appDb
     .prepare("SELECT * FROM connected_accounts WHERE user_id = ? ORDER BY updated_at DESC")
     .all(userId) as Record<string, unknown>[];
   return rows.map(mapAccountRow);
 }
 
-export function findConnectedAccountForWebhook(channel: ChannelId, externalAccountId?: string): ConnectedAccount | null {
-  const db = getDb();
+export async function findConnectedAccountForWebhook(channel: ChannelId, externalAccountId?: string): Promise<ConnectedAccount | null> {
+  const db = appDb;
   if (externalAccountId) {
-    const exact = db
+    const exact = await db
       .prepare("SELECT * FROM connected_accounts WHERE channel = ? AND external_account_id = ? ORDER BY updated_at DESC LIMIT 1")
       .get(channel, externalAccountId) as Record<string, unknown> | undefined;
     if (exact) return mapAccountRow(exact);
   }
-  const latest = db
+  const latest = await db
     .prepare("SELECT * FROM connected_accounts WHERE channel = ? ORDER BY updated_at DESC LIMIT 1")
     .get(channel) as Record<string, unknown> | undefined;
   if (latest) return mapAccountRow(latest);
   // Demo fallback: attach to the first user if webhook env secret is configured directly
-  const firstUser = db
+  const firstUser = await db
     .prepare("SELECT id FROM users ORDER BY rowid ASC LIMIT 1")
     .get() as Record<string, unknown> | undefined;
   if (!firstUser) return null;
@@ -140,23 +135,23 @@ export function findConnectedAccountForWebhook(channel: ChannelId, externalAccou
   });
 }
 
-export function updateAccountTokens(
+export async function updateAccountTokens(
   accountId: string,
   accessTokenEnc: string | null,
   refreshTokenEnc: string | null,
   expiresAt: number | null,
   metaJson?: string | null,
 ) {
-  const db = getDb();
+  const db = appDb;
   if (metaJson !== undefined) {
-    db.prepare(`
+    await db.prepare(`
       UPDATE connected_accounts
       SET access_token_enc = ?, refresh_token_enc = COALESCE(?, refresh_token_enc),
           expires_at = ?, meta_json = ?, needs_reconnect = 0, updated_at = ?
       WHERE id = ?
     `).run(accessTokenEnc, refreshTokenEnc, expiresAt, metaJson, Date.now(), accountId);
   } else {
-    db.prepare(`
+    await db.prepare(`
       UPDATE connected_accounts
       SET access_token_enc = ?, refresh_token_enc = COALESCE(?, refresh_token_enc),
           expires_at = ?, needs_reconnect = 0, updated_at = ?
@@ -165,47 +160,91 @@ export function updateAccountTokens(
   }
 }
 
-export function markAccountNeedsReconnect(accountId: string, needsReconnect: boolean) {
-  getDb()
+export async function markAccountNeedsReconnect(accountId: string, needsReconnect: boolean) {
+  await appDb
     .prepare("UPDATE connected_accounts SET needs_reconnect = ?, updated_at = ? WHERE id = ?")
     .run(needsReconnect ? 1 : 0, Date.now(), accountId);
 }
 
-export function deleteConnectedAccount(userId: string, channel: ChannelId) {
-  const db = getDb();
-  db.prepare("DELETE FROM connected_accounts WHERE user_id = ? AND channel = ?").run(userId, channel);
-  if (channel === "gmail" || channel === "teams") {
-    db.prepare("DELETE FROM provider_connections WHERE user_id = ? AND provider = ?").run(userId, channel);
-  }
+export async function clearRevokedJiraGrant(account: ConnectedAccount) {
+  const currentGrant = "id = ? AND refresh_token_enc IS ?";
+  const args = [account.id, account.refreshTokenEnc];
+  await appDb.batch([
+    { sql: `DELETE FROM messages WHERE channel = 'jira' AND user_id IN (SELECT user_id FROM connected_accounts WHERE ${currentGrant})`, args },
+    { sql: `DELETE FROM jira_issue_subjects WHERE connection_id IN (SELECT id FROM connected_accounts WHERE ${currentGrant})`, args },
+    { sql: `UPDATE connected_accounts SET needs_reconnect = 1, access_token_enc = NULL,
+        refresh_token_enc = NULL, expires_at = NULL WHERE ${currentGrant}`, args },
+  ]);
 }
 
-export function upsertMessages(messages: UnifiedMessage[], options?: { preserveReadState?: boolean }): number {
+function disconnectStatements(userId: string, channel: ChannelId) {
+  const args = [userId, channel];
+  const statements = [
+    { sql: "DELETE FROM sync_state WHERE account_id IN (SELECT id FROM connected_accounts WHERE user_id = ? AND channel = ?)", args },
+    { sql: "DELETE FROM connected_accounts WHERE user_id = ? AND channel = ?", args },
+    { sql: "DELETE FROM messages WHERE user_id = ? AND channel = ?", args },
+  ];
+  if (channel === "gmail" || channel === "teams") {
+    statements.push({ sql: "DELETE FROM provider_connections WHERE user_id = ? AND provider = ?", args });
+  }
+  return statements;
+}
+
+export async function deleteConnectedAccount(userId: string, channel: ChannelId) {
+  await appDb.batch(disconnectStatements(userId, channel));
+}
+
+export async function replaceOAuthAccount(input: Parameters<typeof upsertConnectedAccount>[0]) {
+  await appDb.batch([...disconnectStatements(input.userId, input.channel), ...accountStatements(input)]);
+}
+
+export async function upsertMessages(messages: UnifiedMessage[], options?: {
+  preserveReadState?: boolean;
+  connectionId?: string;
+  jiraPrivacy?: SyncResult["jiraPrivacy"];
+}): Promise<number> {
   if (!messages.length) return 0;
-  const db = getDb();
   const preserveRead = options?.preserveReadState ?? false;
-  const stmt = db.prepare(`
+  const jiraPrivacy = options?.jiraPrivacy;
+  const connectionId = options?.connectionId ?? null;
+  const allowJiraWrite = `
+    NOT EXISTS (
+      SELECT 1 FROM jira_privacy_reports
+      WHERE fingerprint IN (SELECT value FROM json_each(?))
+        AND (closed = 1 OR erased_at >= ?)
+    )
+  `;
+  const sql = `
     INSERT INTO messages (
       id, user_id, channel, external_id, thread_id, thread_title,
       layout, sender_name, sender_address, body_text, sent_at,
       is_read, source_url, meta_json
-    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+    ) SELECT ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?
+    WHERE (? IS NULL OR EXISTS (SELECT 1 FROM connected_accounts WHERE id = ? AND needs_reconnect = 0))
+      ${jiraPrivacy ? `AND ${allowJiraWrite}` : ""}
     ON CONFLICT(user_id, channel, external_id) DO UPDATE SET
       thread_id = excluded.thread_id,
       thread_title = excluded.thread_title,
       layout = excluded.layout,
       sender_name = excluded.sender_name,
-      sender_address = COALESCE(excluded.sender_address, messages.sender_address),
+      sender_address = ${jiraPrivacy ? "excluded.sender_address" : "COALESCE(excluded.sender_address, messages.sender_address)"},
       body_text = excluded.body_text,
       sent_at = excluded.sent_at,
       is_read = ${preserveRead ? "CASE WHEN messages.is_read = 1 THEN 1 ELSE excluded.is_read END" : "excluded.is_read"},
       source_url = COALESCE(excluded.source_url, messages.source_url),
       meta_json = COALESCE(excluded.meta_json, messages.meta_json)
-  `);
+  `;
 
-  let count = 0;
-  for (const m of messages) {
-    stmt.run(
-      m.id,
+  const subjects = new Map((jiraPrivacy ? [...new Set(messages.map(message => message.threadId))] : []).map(thread => {
+    const ids = jiraPrivacy?.subjectsByThread.get(thread) ?? [];
+    const pairs = ids.map(id => [id, jiraPrivacyFingerprint(id)]);
+    return [thread, { pairs, fingerprints: JSON.stringify(pairs.map(([, fingerprint]) => fingerprint)) }];
+  }));
+  if (jiraPrivacy && (!connectionId || [...subjects.values()].some(subject => !subject.pairs.length))) {
+    throw new Error("Thiếu thông tin báo cáo dữ liệu Jira.");
+  }
+  const statements = messages.map(m => ({ sql, args: [
+      `${m.userId}:${m.id}`,
       m.userId,
       m.channel,
       m.externalId,
@@ -219,15 +258,31 @@ export function upsertMessages(messages: UnifiedMessage[], options?: { preserveR
       m.isRead ? 1 : 0,
       m.sourceUrl ?? null,
       m.meta ? JSON.stringify(m.meta) : null,
-    );
-    count++;
+      connectionId,
+      connectionId,
+      ...(jiraPrivacy ? [subjects.get(m.threadId)!.fingerprints, jiraPrivacy.retrievedAt] : []),
+    ] }));
+  if (jiraPrivacy) {
+    for (const [thread, { pairs, fingerprints }] of subjects) {
+      statements.push({
+        sql: `
+          INSERT INTO jira_issue_subjects (connection_id, thread_id, account_id, fingerprint, retrieved_at)
+          SELECT ?, ?, json_extract(value, '$[0]'), json_extract(value, '$[1]'), ? FROM json_each(?)
+          WHERE EXISTS (SELECT 1 FROM connected_accounts WHERE id = ? AND needs_reconnect = 0)
+            AND ${allowJiraWrite}
+          ON CONFLICT(connection_id, thread_id, account_id) DO NOTHING
+        `,
+        args: [connectionId, thread, jiraPrivacy.retrievedAt, JSON.stringify(pairs), connectionId, fingerprints, jiraPrivacy.retrievedAt],
+      });
+    }
   }
-  return count;
+  await appDb.batch(statements);
+  return messages.length;
 }
 
-export function insertMessagesIgnore(messages: UnifiedMessage[]): number {
+export async function insertMessagesIgnore(messages: UnifiedMessage[]): Promise<number> {
   if (!messages.length) return 0;
-  const db = getDb();
+  const db = appDb;
   const stmt = db.prepare(`
     INSERT OR IGNORE INTO messages (
       id, user_id, channel, external_id, thread_id, thread_title,
@@ -237,7 +292,7 @@ export function insertMessagesIgnore(messages: UnifiedMessage[]): number {
   `);
   let inserted = 0;
   for (const m of messages) {
-    const result = stmt.run(
+    const result = await stmt.run(
       m.id,
       m.userId,
       m.channel,
@@ -258,31 +313,37 @@ export function insertMessagesIgnore(messages: UnifiedMessage[]): number {
   return inserted;
 }
 
-export function listUserMessages(userId: string, options?: { channels?: ChannelId[]; limit?: number }): UnifiedMessage[] {
-  const db = getDb();
+export async function listUserMessages(userId: string, options?: { channels?: ChannelId[]; limit?: number }): Promise<UnifiedMessage[]> {
+  const db = appDb;
   const limit = Math.min(Math.max(options?.limit ?? 300, 1), 1000);
   if (options?.channels?.length) {
     const placeholders = options.channels.map(() => "?").join(", ");
-    const rows = db
+    const rows = await db
       .prepare(`SELECT * FROM messages WHERE user_id = ? AND channel IN (${placeholders}) ORDER BY sent_at DESC LIMIT ?`)
       .all(userId, ...options.channels, limit) as Record<string, unknown>[];
     return rows.map(mapMessageRow);
   }
-  const rows = db
+  const rows = await db
     .prepare("SELECT * FROM messages WHERE user_id = ? ORDER BY sent_at DESC LIMIT ?")
     .all(userId, limit) as Record<string, unknown>[];
   return rows.map(mapMessageRow);
 }
 
-export function markMessageRead(userId: string, messageId: string, isRead = true): boolean {
-  const result = getDb()
-    .prepare("UPDATE messages SET is_read = ? WHERE user_id = ? AND id = ?")
-    .run(isRead ? 1 : 0, userId, messageId);
+export async function markMessageRead(userId: string, messageId: string, isRead = true): Promise<boolean> {
+  const result = await appDb
+    .prepare("UPDATE messages SET is_read = ? WHERE user_id = ? AND id IN (?, ?)")
+    .run(isRead ? 1 : 0, userId, messageId, userId + ":" + messageId);
   return Number(result.changes) > 0;
 }
 
-export function getSyncState(accountId: string): SyncState | null {
-  const row = getDb()
+export async function getUserMessage(userId: string, messageId: string): Promise<UnifiedMessage | null> {
+  const row = await appDb.prepare("SELECT * FROM messages WHERE user_id = ? AND id IN (?, ?) LIMIT 1")
+    .get(userId, messageId, `${userId}:${messageId}`);
+  return row ? mapMessageRow(row) : null;
+}
+
+export async function getSyncState(accountId: string): Promise<SyncState | null> {
+  const row = await appDb
     .prepare("SELECT * FROM sync_state WHERE account_id = ?")
     .get(accountId) as Record<string, unknown> | undefined;
   if (!row) return null;
@@ -294,8 +355,8 @@ export function getSyncState(accountId: string): SyncState | null {
   };
 }
 
-export function listSyncStates(userId: string): Record<string, SyncState & { channel: ChannelId; needsReconnect: boolean }> {
-  const rows = getDb()
+export async function listSyncStates(userId: string): Promise<Record<string, SyncState & { channel: ChannelId; needsReconnect: boolean }>> {
+  const rows = await appDb
     .prepare(`
       SELECT s.account_id, s.cursor, s.last_synced_at, s.last_error, a.channel, a.needs_reconnect
       FROM connected_accounts a
@@ -318,28 +379,31 @@ export function listSyncStates(userId: string): Record<string, SyncState & { cha
   return map;
 }
 
-export function upsertSyncState(accountId: string, patch: { cursor?: string | null; lastSyncedAt?: number | null; lastError?: string | null }) {
-  const current = getSyncState(accountId);
-  getDb()
+export async function upsertSyncState(accountId: string, patch: { cursor?: string | null; lastSyncedAt?: number | null; lastError?: string | null }) {
+  await appDb
     .prepare(`
       INSERT INTO sync_state (account_id, cursor, last_synced_at, last_error)
-      VALUES (?, ?, ?, ?)
+      SELECT ?, ?, ?, ? WHERE EXISTS (SELECT 1 FROM connected_accounts WHERE id = ?)
       ON CONFLICT(account_id) DO UPDATE SET
-        cursor = excluded.cursor,
-        last_synced_at = excluded.last_synced_at,
-        last_error = excluded.last_error
+        cursor = CASE WHEN ? THEN excluded.cursor ELSE sync_state.cursor END,
+        last_synced_at = CASE WHEN ? THEN excluded.last_synced_at ELSE sync_state.last_synced_at END,
+        last_error = CASE WHEN ? THEN excluded.last_error ELSE sync_state.last_error END
     `)
     .run(
       accountId,
-      patch.cursor !== undefined ? patch.cursor : (current?.cursor ?? null),
-      patch.lastSyncedAt !== undefined ? patch.lastSyncedAt : (current?.lastSyncedAt ?? null),
-      patch.lastError !== undefined ? patch.lastError : (current?.lastError ?? null),
+      patch.cursor ?? null,
+      patch.lastSyncedAt ?? null,
+      patch.lastError ?? null,
+      accountId,
+      patch.cursor === undefined ? 0 : 1,
+      patch.lastSyncedAt === undefined ? 0 : 1,
+      patch.lastError === undefined ? 0 : 1,
     );
 }
 
-export function upsertMessengerContact(userId: string, psid: string, name: string) {
+export async function upsertMessengerContact(userId: string, psid: string, name: string) {
   if (!psid || !name.trim()) return;
-  getDb()
+  await appDb
     .prepare(`
       INSERT INTO messenger_contacts (user_id, psid, name, updated_at)
       VALUES (?, ?, ?, ?)
@@ -348,21 +412,21 @@ export function upsertMessengerContact(userId: string, psid: string, name: strin
     .run(userId, psid, name.trim(), Date.now());
 }
 
-export function getMessengerContactName(userId: string, psid: string): string | null {
-  const row = getDb()
+export async function getMessengerContactName(userId: string, psid: string): Promise<string | null> {
+  const row = await appDb
     .prepare("SELECT name FROM messenger_contacts WHERE user_id = ? AND psid = ?")
     .get(userId, psid) as Record<string, unknown> | undefined;
   return typeof row?.name === "string" ? row.name : null;
 }
 
-export function saveTelegramPendingAuth(input: {
+export async function saveTelegramPendingAuth(input: {
   userId: string;
   phone: string;
   phoneCodeHash: string;
   sessionEnc: string;
   stage: "code" | "password";
 }) {
-  getDb()
+  await appDb
     .prepare(`
       INSERT INTO telegram_pending_auth (user_id, phone, phone_code_hash, session_enc, stage, expires_at)
       VALUES (?, ?, ?, ?, ?, ?)
@@ -376,10 +440,10 @@ export function saveTelegramPendingAuth(input: {
     .run(input.userId, input.phone, input.phoneCodeHash, input.sessionEnc, input.stage, Date.now() + 15 * 60 * 1000);
 }
 
-export function getTelegramPendingAuth(userId: string) {
-  const db = getDb();
-  db.prepare("DELETE FROM telegram_pending_auth WHERE expires_at <= ?").run(Date.now());
-  const row = db
+export async function getTelegramPendingAuth(userId: string) {
+  const db = appDb;
+  await db.prepare("DELETE FROM telegram_pending_auth WHERE expires_at <= ?").run(Date.now());
+  const row = await db
     .prepare("SELECT * FROM telegram_pending_auth WHERE user_id = ?")
     .get(userId) as Record<string, unknown> | undefined;
   if (!row) return null;
@@ -393,6 +457,6 @@ export function getTelegramPendingAuth(userId: string) {
   };
 }
 
-export function deleteTelegramPendingAuth(userId: string) {
-  getDb().prepare("DELETE FROM telegram_pending_auth WHERE user_id = ?").run(userId);
+export async function deleteTelegramPendingAuth(userId: string) {
+  await appDb.prepare("DELETE FROM telegram_pending_auth WHERE user_id = ?").run(userId);
 }

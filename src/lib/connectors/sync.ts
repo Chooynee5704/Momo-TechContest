@@ -1,15 +1,16 @@
 import type { InboxApp, InboxData, InboxMessage } from "@/app/inbox-data";
 import { extractJiraTaskSuggestions } from "./jira";
 import { connectors } from "./registry";
+import { getOAuthAccounts } from "./oauth-accounts";
 import {
   getConnectedAccounts,
+  getConnectedAccountById,
   getSyncState,
   listSyncStates,
   listUserMessages,
   upsertMessages,
   upsertSyncState,
 } from "./store";
-import { migrateLegacyGrantIfNeeded } from "./token-manager";
 import { CHANNEL_META, type ChannelId, type Connector, type JiraTaskSuggestion, type UnifiedMessage } from "./types";
 
 const PRESERVE_LOCAL_READ_CHANNELS = new Set<ChannelId>(["jira", "confluence", "zalo", "messenger"]);
@@ -29,14 +30,7 @@ export async function syncUserChannels(
     connectorsMap?: Partial<Record<ChannelId, Connector>>;
   },
 ): Promise<ChannelSyncOutcome[]> {
-  // Seamlessly migrate legacy provider_connections rows if present
-  let accounts = getConnectedAccounts(userId);
-  for (const legacyChannel of ["gmail", "teams"] as const) {
-    if (!accounts.some((a) => a.channel === legacyChannel)) {
-      const migrated = migrateLegacyGrantIfNeeded(userId, legacyChannel);
-      if (migrated) accounts.push(migrated);
-    }
-  }
+  let accounts = await (options?.connectorsMap ? getConnectedAccounts(userId) : getOAuthAccounts(userId));
 
   if (options?.channels?.length) {
     const allowed = new Set(options.channels);
@@ -55,13 +49,18 @@ export async function syncUserChannels(
   const settled = await Promise.allSettled(
     targets.map(async (account): Promise<ChannelSyncOutcome> => {
       const connector = map[account.channel]!;
-      const state = getSyncState(account.id);
+      const state = await getSyncState(account.id);
       try {
         const result = await connector.sync(account, state?.cursor ?? null);
-        upsertMessages(result.messages, {
+        if (!(await getConnectedAccountById(account.id))) {
+          return { channel: account.channel, ok: false, count: 0, error: "Kết nối đã thay đổi." };
+        }
+        await upsertMessages(result.messages, {
+          connectionId: account.id,
           preserveReadState: PRESERVE_LOCAL_READ_CHANNELS.has(account.channel),
+          jiraPrivacy: result.jiraPrivacy,
         });
-        upsertSyncState(account.id, {
+        await upsertSyncState(account.id, {
           cursor: result.nextCursor,
           lastSyncedAt: Date.now(),
           lastError: null,
@@ -74,9 +73,7 @@ export async function syncUserChannels(
         };
       } catch (err) {
         const message = err instanceof Error ? err.message : "Không thể đồng bộ kênh này.";
-        upsertSyncState(account.id, {
-          lastError: message,
-        });
+        if (await getConnectedAccountById(account.id)) await upsertSyncState(account.id, { lastError: message });
         return {
           channel: account.channel,
           ok: false,
@@ -140,6 +137,7 @@ export interface LiveWorkspacePayload {
   inbox: InboxData;
   jiraSuggestions: JiraTaskSuggestion[];
   accounts: Array<{
+    connectionId: string;
     channel: ChannelId;
     name: string;
     externalAccountId: string;
@@ -150,36 +148,25 @@ export interface LiveWorkspacePayload {
   }>;
 }
 
-export function buildLiveInboxData(userId: string, options?: { excludeChannels?: ChannelId[] }): LiveWorkspacePayload {
-  const connected = getConnectedAccounts(userId);
-  const syncMap = listSyncStates(userId);
+export async function buildLiveInboxData(userId: string, options?: { excludeChannels?: ChannelId[] }): Promise<LiveWorkspacePayload> {
   const excluded = new Set(options?.excludeChannels ?? []);
+  const [accounts, syncMap] = await Promise.all([getOAuthAccounts(userId), listSyncStates(userId)]);
+  const connected = accounts.filter(account => !excluded.has(account.channel));
 
-  const allMessages = listUserMessages(userId, { limit: 300 });
-  const filteredMessages = excluded.size
-    ? allMessages.filter((m) => !excluded.has(m.channel))
-    : allMessages;
-
-  const appsMap = new Map<ChannelId, InboxApp>();
-  for (const acc of connected) {
-    if (excluded.has(acc.channel)) continue;
+  const channels = connected.map(account => account.channel);
+  const allMessages = channels.length ? await listUserMessages(userId, { channels, limit: 300 }) : [];
+  const apps: InboxApp[] = connected.map(acc => {
     const meta = CHANNEL_META[acc.channel];
-    appsMap.set(acc.channel, {
+    return {
       id: acc.channel,
       name: meta.name,
       logo: meta.logo,
       account: acc.externalAccountId || undefined,
-    });
-  }
-  for (const m of filteredMessages) {
-    if (!appsMap.has(m.channel)) {
-      const meta = CHANNEL_META[m.channel];
-      appsMap.set(m.channel, { id: m.channel, name: meta.name, logo: meta.logo });
-    }
-  }
+    };
+  });
 
   const failingChannels = Object.values(syncMap)
-    .filter((s) => s.lastError || s.needsReconnect)
+    .filter((state) => channels.includes(state.channel) && (state.lastError || state.needsReconnect))
     .map((s) => CHANNEL_META[s.channel]?.name ?? s.channel);
 
   const errorBanner = failingChannels.length
@@ -193,8 +180,8 @@ export function buildLiveInboxData(userId: string, options?: { excludeChannels?:
 
   return {
     inbox: {
-      apps: Array.from(appsMap.values()),
-      messages: filteredMessages.map(unifiedToInboxMessage),
+      apps,
+      messages: allMessages.map(unifiedToInboxMessage),
       loading: false,
       error: errorBanner,
     },
@@ -202,6 +189,7 @@ export function buildLiveInboxData(userId: string, options?: { excludeChannels?:
     accounts: connected.map((acc) => {
       const sync = syncMap[acc.channel];
       return {
+        connectionId: acc.id,
         channel: acc.channel,
         name: CHANNEL_META[acc.channel]?.name ?? acc.channel,
         externalAccountId: acc.externalAccountId,

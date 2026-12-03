@@ -5,9 +5,10 @@ import type { AppFeed } from "@/lib/app-messages";
 import type { Channel, Message } from "@/app/workspace-data";
 
 function toLegacyChannel(ch: ChannelId): Channel {
-  if (ch === "gmail" || ch === "outlook") return "Email";
-  if (ch === "zalo") return "Zalo";
-  if (ch === "messenger") return "Messenger";
+  if (ch === "gmail") return "Email";
+  if (ch === "outlook") return "Outlook";
+  if (ch === "slack") return "Slack";
+  if (ch === "jira") return "Jira";
   return "Teams";
 }
 
@@ -22,10 +23,10 @@ export async function GET(request: Request) {
     await syncUserChannels(user.id);
   }
 
-  const live = buildLiveInboxData(user.id);
+  const live = await buildLiveInboxData(user.id);
 
   // Build legacy `feeds` array for MessageAnalytics compatibility + extended channel breakdown
-  const legacyChannels: Channel[] = ["Teams", "Zalo", "Email", "Messenger"];
+  const legacyChannels: Channel[] = ["Teams", "Slack", "Email", "Outlook", "Jira"];
   const feeds: AppFeed[] = legacyChannels.map((channel) => {
     const matchingAccounts = live.accounts.filter((a) => toLegacyChannel(a.channel) === channel);
     const matchingMessages: Message[] = live.inbox.messages
@@ -47,10 +48,7 @@ export async function GET(request: Request) {
         channel,
         status: "disconnected",
         messages: [],
-        note:
-          channel === "Zalo" || channel === "Messenger"
-            ? "Kênh doanh nghiệp (Zalo Bot / Facebook Page). Chat cá nhân không có API chính thức."
-            : "Kết nối tài khoản để đồng bộ tin nhắn thật.",
+        note: "Kết nối tài khoản của bạn để đồng bộ dữ liệu thật.",
       };
     }
 

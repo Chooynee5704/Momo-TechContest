@@ -1,7 +1,7 @@
 import { createHmac } from "node:crypto";
-import { decryptSecret, timingSafeEqualText } from "./crypto";
+import { timingSafeEqualText } from "./crypto";
 import { findConnectedAccountForWebhook, insertMessagesIgnore } from "./store";
-import { ensureFreshAccessToken, tokenAad } from "./token-manager";
+import { ensureFreshAccessToken } from "./token-manager";
 import { WebhookAuthError } from "./zalo";
 import type { ConnectedAccount, Connector, SyncResult, UnifiedMessage } from "./types";
 
@@ -38,10 +38,6 @@ export interface SlackAccountMeta {
 
 export function getSlackSigningSecret(): string | null {
   return (process.env.LIFE_INBOX_SLACK_SIGNING_SECRET ?? process.env.SLACK_SIGNING_SECRET ?? "").trim() || null;
-}
-
-export function resolveEnvSlackToken(): string | null {
-  return (process.env.LIFE_INBOX_SLACK_TOKEN ?? process.env.SLACK_BOT_TOKEN ?? "").trim() || null;
 }
 
 export function verifySlackSignature(
@@ -244,17 +240,7 @@ export const slackConnector: Connector = {
   mode: "oauth",
 
   async sync(account: ConnectedAccount, cursor: string | null): Promise<SyncResult> {
-    let token: string;
-    if (account.accessTokenEnc) {
-      token =
-        account.expiresAt !== null
-          ? await ensureFreshAccessToken(account)
-          : decryptSecret(account.accessTokenEnc, tokenAad(account.userId, "slack", "access"));
-    } else {
-      const envToken = resolveEnvSlackToken();
-      if (!envToken) throw new Error("Thiếu token kết nối Slack.");
-      token = envToken;
-    }
+    const token = await ensureFreshAccessToken(account);
 
     let meta: SlackAccountMeta = {};
     if (account.metaJson) {
@@ -403,10 +389,10 @@ export const slackConnector: Connector = {
       throw new WebhookAuthError("Chữ ký X-Slack-Signature không hợp lệ.");
     }
     const payload = JSON.parse(rawBody) as SlackWebhookPayload;
-    const account = findConnectedAccountForWebhook("slack", payload.team_id);
+    const account = await findConnectedAccountForWebhook("slack", payload.team_id);
     if (!account) return [];
     const mapped = mapSlackWebhookEvent(account.userId, payload);
-    insertMessagesIgnore(mapped);
+    await insertMessagesIgnore(mapped);
     return mapped;
   },
 };

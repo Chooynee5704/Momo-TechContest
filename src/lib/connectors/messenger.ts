@@ -154,7 +154,7 @@ export async function syncMessengerHistory(
         customerPsid = item.from.id;
         if (item.from.name) {
           customerName = item.from.name;
-          upsertMessengerContact(account.userId, item.from.id, item.from.name);
+          await upsertMessengerContact(account.userId, item.from.id, item.from.name);
         }
         break;
       }
@@ -164,9 +164,9 @@ export async function syncMessengerHistory(
       if (!item.id || !item.message?.trim()) continue;
       if (item.from?.id === pageId) continue; // Ignore Page's own outgoing replies
       const psid = item.from?.id ?? customerPsid ?? conv.id ?? item.id;
-      const name = item.from?.name ?? customerName ?? getMessengerContactName(account.userId, psid) ?? `Khách Messenger #${psid.slice(-4)}`;
+      const name = item.from?.name ?? customerName ?? await getMessengerContactName(account.userId, psid) ?? `Khách Messenger #${psid.slice(-4)}`;
       if (item.from?.id && item.from.name) {
-        upsertMessengerContact(account.userId, item.from.id, item.from.name);
+        await upsertMessengerContact(account.userId, item.from.id, item.from.name);
       }
       const sentAt = item.created_time ? new Date(item.created_time).toISOString() : new Date().toISOString();
 
@@ -213,13 +213,13 @@ export const messengerConnector: Connector = {
 
     const payload = JSON.parse(rawBody) as MessengerWebhookPayload;
     const pageId = payload.entry?.[0]?.id;
-    const account = findConnectedAccountForWebhook("messenger", pageId);
+    const account = await findConnectedAccountForWebhook("messenger", pageId);
     if (!account) return [];
 
-    const mapped = mapMessengerWebhookPayload(account.userId, payload, (psid) =>
-      getMessengerContactName(account.userId, psid),
-    );
-    insertMessagesIgnore(mapped);
+    const senders = new Set(payload.entry?.flatMap(entry => entry.messaging?.flatMap(event => event.sender?.id ? [event.sender.id] : []) ?? []));
+    const names = new Map(await Promise.all([...senders].map(async psid => [psid, await getMessengerContactName(account.userId, psid)] as const)));
+    const mapped = mapMessengerWebhookPayload(account.userId, payload, psid => names.get(psid) ?? null);
+    await insertMessagesIgnore(mapped);
     return mapped;
   },
 };

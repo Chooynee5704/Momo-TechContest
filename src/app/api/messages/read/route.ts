@@ -16,6 +16,6 @@ export async function POST(request: Request) {
     return Response.json({ error: "Thiếu messageId." }, { status: 400 });
   }
   const isRead = typeof body.isRead === "boolean" ? body.isRead : true;
-  const updated = markMessageRead(user.id, body.messageId.trim(), isRead);
+  const updated = await markMessageRead(user.id, body.messageId.trim(), isRead);
   return Response.json({ ok: true, updated }, { headers: { "Cache-Control": "no-store" } });
 }

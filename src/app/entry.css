@@ -132,6 +132,7 @@
   background: var(--surface);
   cursor: pointer;
 }
+a.connect-channel { color: inherit; text-decoration: none; }
 .connect-channel .platform { width: 42px; height: 42px; }
 .connect-channel .platform img { width: 26px; height: 26px; }
 .connect-channel:hover { background: var(--selection-bg); border-color: var(--selection-ink); }
@@ -140,12 +141,16 @@
 .connect-workspace { margin-top: 16px; }
 .connect-footer { display: flex; justify-content: space-between; align-items: center; margin-top: 6px; }
 .connect-status { display: flex; align-items: center; gap: 6px; margin-bottom: 12px; font-size: 13px; }
+.connect-unavailable { max-width: 100px; color: var(--muted); font-size: 11px; text-align: right; }
 .provider-back { margin-bottom: 20px; }
 .provider-heading .platform { margin-bottom: 12px; width: 52px; height: 52px; }
 .provider-heading .platform img { width: 29px; height: 29px; }
 .provider-note { padding: 16px; border-radius: 10px; border: 1px solid var(--line); background: var(--raised); }
 .provider-note h2 { font-size: 15px; font-weight: 700; margin: 0 0 6px; }
 .provider-note p { color: var(--muted); margin: 0; font-size: 13px; line-height: 1.65; }
+.provider-note p + p { margin-top: 6px; }
+.provider-note-actions { display: flex; flex-wrap: wrap; gap: 4px 12px; margin-top: 8px; }
+.provider-note-actions .text-button { min-height: 44px; }
 .provider-action { margin-top: 16px; }
 .connect-channel-text { min-width: 0; }
 .connect-channel-text strong, .connect-channel-text small { display: block; }

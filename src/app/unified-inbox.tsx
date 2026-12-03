@@ -12,7 +12,6 @@ import {
   Search,
   ShieldCheck,
   SlidersHorizontal,
-  Sparkles,
   X,
 } from "lucide-react";
 import type { ChannelId } from "@/lib/connectors/types";
@@ -28,11 +27,9 @@ export function UnifiedInbox({
   onRead,
   initialAppId = null,
   storageKey = "life-inbox-ai-preview",
-  sourceMode = "demo",
-  onToggleSourceMode,
   onRefresh,
   refreshing = false,
-  excludedAiChannels = [],
+  allowedLiveAiChannels = [],
   onToggleAiChannel,
   onCreateTaskFromMessage,
 }: {
@@ -41,11 +38,9 @@ export function UnifiedInbox({
   onRead: (id: string) => void;
   initialAppId?: string | null;
   storageKey?: string;
-  sourceMode?: "live" | "demo";
-  onToggleSourceMode?: () => void;
   onRefresh?: () => void;
   refreshing?: boolean;
-  excludedAiChannels?: ChannelId[];
+  allowedLiveAiChannels?: ChannelId[];
   onToggleAiChannel?: (channel: ChannelId) => void;
   onCreateTaskFromMessage?: (message: InboxMessage) => void;
 }) {
@@ -106,10 +101,10 @@ export function UnifiedInbox({
             <h2 id="unified-title">
               Hộp thư hợp nhất<span>{messages.length}</span>
             </h2>
-            <p>{sourceMode === "live" ? "Đang hiển thị tin nhắn thật từ các kênh đã kết nối" : "Đang xem dữ liệu mẫu (dự phòng demo)"}</p>
+            <p>Tin nhắn đã đồng bộ từ các kênh bạn kết nối</p>
           </div>
           <div className="unified-heading-actions">
-            {sourceMode === "live" && onRefresh && (
+            {onRefresh && (
               <button type="button" className="unified-demo-toggle" disabled={refreshing} onClick={onRefresh}>
                 <RefreshCw size={14} className={refreshing ? "is-spinning" : ""} />
                 {refreshing ? "Đang đồng bộ" : "Làm mới"}
@@ -126,38 +121,23 @@ export function UnifiedInbox({
                 <ShieldCheck size={14} /> Quyền AI
               </button>
             )}
-            {onToggleSourceMode && (
-              <button
-                type="button"
-                className="unified-connect"
-                aria-pressed={sourceMode === "demo"}
-                onClick={() => {
-                  setSelectedId(null);
-                  setAppId(null);
-                  onToggleSourceMode();
-                }}
-              >
-                <Sparkles size={14} />
-                {sourceMode === "live" ? "Xem dữ liệu mẫu" : "Về tin nhắn thật"}
-              </button>
-            )}
           </div>
         </header>
 
         {showAiPrivacy && onToggleAiChannel && apps.length > 0 && (
           <div className="ai-privacy-bar" role="region" aria-label="Quyền Life AI theo kênh">
-            <span>Cho phép Life AI đọc:</span>
+            <span>Bật kênh để cho phép gửi nội dung cho Gemini hoặc OpenAI khi bạn dùng Life AI.</span>
             {apps.map((app) => {
-              const excluded = excludedAiChannels.includes(app.id as ChannelId);
+              const enabled = allowedLiveAiChannels.includes(app.id as ChannelId);
               return (
                 <button
                   key={app.id}
                   type="button"
-                  aria-pressed={!excluded}
+                  aria-pressed={enabled}
                   onClick={() => onToggleAiChannel(app.id as ChannelId)}
                 >
                   <AppIcon app={app} />
-                  {app.name}: {excluded ? "Tắt" : "Bật"}
+                  {app.name}: {enabled ? "Bật" : "Tắt"}
                 </button>
               );
             })}
@@ -230,6 +210,7 @@ export function UnifiedInbox({
               app={apps.find((a) => a.id === selected.appId)!}
               back={() => setSelectedId(null)}
               onCreateTask={onCreateTaskFromMessage}
+              allowedLiveAiChannels={allowedLiveAiChannels}
             />
           ) : (
             <>
@@ -308,7 +289,7 @@ export function UnifiedInbox({
                         ? "Không có tin nhắn trong bộ lọc này. Thử bộ lọc hoặc từ khóa khác."
                         : apps.length
                           ? "Tin nhắn từ các kênh đã kết nối sẽ xuất hiện tại đây sau khi đồng bộ."
-                          : "Kết nối ứng dụng đầu tiên để bắt đầu, hoặc bấm Xem dữ liệu mẫu ở góc trên."}
+                          : "Kết nối ứng dụng đầu tiên để nhận tin nhắn."}
                     </p>
                     {!apps.length && (
                       <Link className="primary-button" href="/connect">
@@ -328,12 +309,12 @@ export function UnifiedInbox({
         </footer>
       </section>
       <InboxAssistant
+        key={[...allowedLiveAiChannels].sort().join(",")}
         data={data}
         readIds={read}
         storageKey={storageKey}
         onSource={revealSource}
-        sourceMode={sourceMode}
-        excludedChannels={excludedAiChannels}
+        allowedLiveChannels={allowedLiveAiChannels}
       />
     </div>
   );

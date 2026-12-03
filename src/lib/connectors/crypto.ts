@@ -35,6 +35,10 @@ export function decryptSecret(encoded: string, aad: string, keyOverride?: Buffer
   return Buffer.concat([decipher.update(data), decipher.final()]).toString("utf8");
 }
 
+export function jiraPrivacyFingerprint(accountId: string): string {
+  return createHmac("sha256", requireEncryptionKey()).update("jira-privacy:" + accountId).digest("hex");
+}
+
 export function timingSafeEqualText(a: string, b: string): boolean {
   const hashA = createHash("sha256").update(a, "utf8").digest();
   const hashB = createHash("sha256").update(b, "utf8").digest();

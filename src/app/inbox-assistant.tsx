@@ -1,11 +1,15 @@
 "use client";
 
 import { useEffect, useRef, useState, useSyncExternalStore, type FormEvent } from "react";
-import { ArrowUpRight, BookOpen, History, LoaderCircle, MessageSquare, Plus, Send, Sparkles, X } from "lucide-react";
+import { ArrowUpRight, History, LoaderCircle, MessageSquare, Plus, Send, Sparkles, X } from "lucide-react";
+import Markdown from "react-markdown";
+import remarkGfm from "remark-gfm";
+import { streamLines } from "@/lib/stream-lines";
+import type { InboxStreamEvent } from "@/lib/gemini-inbox-stream";
 import type { InboxData } from "./inbox-data";
 import type { AssistantAnswer } from "@/lib/inbox-assistant";
-import { answerFromInbox } from "@/lib/inbox-assistant";
-import type { ChannelId, ConfluenceCitation } from "@/lib/connectors/types";
+import { maxAssistantRequestBytes } from "@/lib/inbox-assistant";
+import type { ChannelId } from "@/lib/connectors/types";
 import { AppIcon } from "./app-icon";
 
 function createId() {
@@ -17,12 +21,17 @@ type Turn = {
   role: "user" | "assistant";
   text: string;
   sourceIds?: string[];
-  confluenceCitations?: ConfluenceCitation[];
   mode?: string;
 };
 type Session = { id: string; title: string; updatedAt: number; turns: Turn[] };
 type Sessions = { activeId: string | null; items: Session[] };
 const empty = '{"activeId":null,"items":[]}';
+
+const markdownPlugins = [remarkGfm];
+
+function AnswerMarkdown({ text }: { text: string }) {
+  return <div className="ai-markdown"><Markdown remarkPlugins={markdownPlugins} skipHtml disallowedElements={["img"]}>{text}</Markdown></div>;
+}
 
 function subscribe(listener: () => void) {
   window.addEventListener("storage", listener);
@@ -57,36 +66,38 @@ export function InboxAssistant({
   readIds,
   onSource,
   storageKey,
-  sourceMode = "demo",
-  excludedChannels = [],
+  allowedLiveChannels = [],
 }: {
   data: InboxData;
   readIds: string[];
   onSource: (id: string) => void;
   storageKey: string;
-  sourceMode?: "live" | "demo";
-  excludedChannels?: ChannelId[];
+  allowedLiveChannels?: ChannelId[];
 }) {
-  const saved = useSyncExternalStore(subscribe, () => snapshot(storageKey), () => empty);
+  const sessionKey = storageKey + ":live:" + [...allowedLiveChannels].sort().join(",");
+  const saved = useSyncExternalStore(subscribe, () => snapshot(sessionKey), () => empty);
   const sessions = decode(saved);
   const session = sessions.items.find((s) => s.id === sessions.activeId);
   const turns = session?.turns ?? [];
   const [showHistory, setShowHistory] = useState(false);
   const [question, setQuestion] = useState("");
   const [pending, setPending] = useState(false);
+  const [draft, setDraft] = useState("");
   const [error, setError] = useState("");
   const [retryQuestion, setRetryQuestion] = useState("");
   const history = useRef<HTMLDivElement>(null);
+  const followLatest = useRef(true);
   const request = useRef<AbortController | null>(null);
 
   useEffect(() => () => request.current?.abort(), []);
   useEffect(() => {
-    if (history.current) history.current.scrollTop = session?.turns.length ? history.current.scrollHeight : 0;
-  }, [saved, pending, error, session?.turns.length]);
+    const log = history.current;
+    if (log && followLatest.current) log.scrollTop = session?.turns.length ? log.scrollHeight : 0;
+  }, [saved, pending, draft, error, session?.turns.length]);
 
   function update(change: (value: Sessions) => Sessions) {
     try {
-      localStorage.setItem(storageKey, JSON.stringify(change(decode(snapshot(storageKey)))));
+      localStorage.setItem(sessionKey, JSON.stringify(change(decode(snapshot(sessionKey)))));
       window.dispatchEvent(new Event("life-ai-session"));
       return true;
     } catch {
@@ -102,13 +113,15 @@ export function InboxAssistant({
       activeId: id,
       items: [{ id, title: "Cuộc trò chuyện mới", updatedAt: Date.now(), turns: [] }, ...value.items].slice(0, 30),
     }));
+    followLatest.current = true;
+    setDraft("");
     setError("");
     setQuestion("");
     setShowHistory(false);
   }
 
   async function ask(text: string, retry = false) {
-    if (!text.trim() || pending) return;
+    if (!text.trim() || request.current) return;
     const id = session?.id ?? createId();
     const prior = retry ? turns.slice(0, -1) : turns;
     const nextTurns: Turn[] = retry ? turns : [...turns, { id: createId(), role: "user", text }];
@@ -128,7 +141,9 @@ export function InboxAssistant({
     ) {
       return;
     }
+    followLatest.current = true;
     setQuestion("");
+    setDraft("");
     setError("");
     setPending(true);
     setRetryQuestion(text);
@@ -136,26 +151,46 @@ export function InboxAssistant({
     const controller = new AbortController();
     request.current = controller;
     try {
+      const requestHistory = prior.slice(-12)
+        .map((turn) => ({ role: turn.role, text: turn.text.slice(0, 8000) }));
+      const payload = { question: text, readIds: readIds.slice(0, 500), allowedLiveChannels, history: requestHistory };
+      const encoder = new TextEncoder();
+      let body = JSON.stringify(payload);
+      while (requestHistory.length && encoder.encode(body).length > maxAssistantRequestBytes) {
+        requestHistory.shift();
+        body = JSON.stringify(payload);
+      }
       const response = await fetch("/api/inbox-assistant", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          question: text,
-          readIds,
-          sourceMode,
-          excludedChannels,
-          history: prior.slice(-12).map((t) => ({ role: t.role, text: t.text })),
-        }),
+        body,
         signal: controller.signal,
       });
       let result: AssistantAnswer & { error?: string };
-      if (response.status === 401) {
-        result = answerFromInbox(text, data, readIds);
+      if (response.ok && response.body && response.headers.get("Content-Type")?.startsWith("application/x-ndjson")) {
+        let answer = "";
+        let done: Extract<InboxStreamEvent, { type: "done" }> | undefined;
+        for await (const line of streamLines(response.body)) {
+          if (!line) continue;
+          const event = JSON.parse(line) as InboxStreamEvent;
+          if (event.type === "delta") {
+            answer += event.text;
+            setDraft(answer);
+          } else if (event.type === "done") {
+            done = event;
+            break;
+          } else {
+            throw new Error(event.message);
+          }
+        }
+        if (!done) throw new Error("Phản hồi bị gián đoạn. Bạn thử gửi lại câu hỏi nhé.");
+        result = { answer, sourceIds: done.sourceIds, mode: "ai" };
       } else {
         result = await response.json();
         if (!response.ok) throw new Error(result.error || "Không thể kết nối trợ lý.");
       }
-      update((value) => ({
+      if (controller.signal.aborted) return;
+      const stored = update((value) => ({
         ...value,
         items: value.items.map((s) =>
           s.id === id
@@ -169,7 +204,6 @@ export function InboxAssistant({
                     role: "assistant",
                     text: result.answer,
                     sourceIds: result.sourceIds,
-                    confluenceCitations: result.confluenceCitations,
                     mode: result.mode,
                   },
                 ],
@@ -177,10 +211,14 @@ export function InboxAssistant({
             : s,
         ),
       }));
-      if (result.sourceIds[0]) onSource(result.sourceIds[0]);
+      if (stored) {
+        setDraft("");
+        if (result.sourceIds[0]) onSource(result.sourceIds[0]);
+      }
     } catch (err) {
       if (!controller.signal.aborted) setError(err instanceof Error ? err.message : "Không thể kết nối. Vui lòng thử lại.");
     } finally {
+      request.current = null;
       setPending(false);
     }
   }
@@ -190,7 +228,7 @@ export function InboxAssistant({
     void ask(question.trim());
   }
 
-  const activeAppsCount = data.apps.filter((a) => !excludedChannels.includes(a.id as ChannelId)).length;
+  const activeAppsCount = data.apps.filter((app) => allowedLiveChannels.includes(app.id as ChannelId)).length;
 
   return (
     <aside className="inbox-ai" aria-labelledby="inbox-ai-title">
@@ -200,7 +238,7 @@ export function InboxAssistant({
         </span>
         <div>
           <h2 id="inbox-ai-title">Life AI</h2>
-          <p>Trợ lý cho mọi cuộc trò chuyện &amp; tài liệu Confluence</p>
+          <p>Trợ lý cho hộp thư và tác vụ</p>
         </div>
       </header>
       <div className="ai-session-toolbar">
@@ -229,6 +267,8 @@ export function InboxAssistant({
               aria-current={s.id === sessions.activeId ? "true" : undefined}
               onClick={() => {
                 update((value) => ({ ...value, activeId: s.id }));
+                followLatest.current = true;
+                setDraft("");
                 setShowHistory(false);
                 setQuestion("");
                 setError("");
@@ -246,7 +286,8 @@ export function InboxAssistant({
           ))}
         </div>
       )}
-      <div className="inbox-ai-history" ref={history} role="log" aria-label="Hội thoại với Life AI" aria-live="polite">
+      <div className="inbox-ai-history" ref={history} role="log" aria-label="Hội thoại với Life AI" aria-live="polite"
+        onScroll={({ currentTarget: log }) => { followLatest.current = log.scrollHeight - log.scrollTop - log.clientHeight < 48; }}>
         {!turns.length && (
           <div className="inbox-ai-welcome">
             <span className="ai-welcome-symbol">
@@ -258,13 +299,13 @@ export function InboxAssistant({
               Một câu trả lời.
             </h3>
             <p>
-              Tìm lại thông tin, tra cứu tài liệu Confluence và biết điều gì cần chú ý. Tin nhắn liên quan sẽ được mở ngay bên cạnh.
+              Tìm lại thông tin, xem lại tác vụ Jira và biết điều gì cần chú ý. Tin nhắn liên quan sẽ được mở ngay bên cạnh.
             </p>
             <div className="ai-suggestions">
               {[
                 "Tóm tắt hộp thư hôm nay",
                 "Linh hẹn mình lúc mấy giờ?",
-                "Tìm tài liệu hướng dẫn triển khai",
+                "Có những việc nào cần làm?",
               ].map((text) => (
                 <button key={text} disabled={pending} onClick={() => void ask(text)}>
                   {text}
@@ -282,7 +323,7 @@ export function InboxAssistant({
                 Life AI
               </strong>
             )}
-            <p>{turn.text}</p>
+            {turn.role === "assistant" && turn.mode === "ai" ? <AnswerMarkdown text={turn.text} /> : <p>{turn.text}</p>}
             {!!turn.sourceIds?.length && (
               <div className="ai-sources">
                 <span>Tin nhắn liên quan</span>
@@ -302,24 +343,15 @@ export function InboxAssistant({
                 })}
               </div>
             )}
-            {!!turn.confluenceCitations?.length && (
-              <div className="ai-sources ai-confluence-sources">
-                <span>Tài liệu Confluence</span>
-                {turn.confluenceCitations.map((doc) => (
-                  <a key={doc.id} href={doc.url} target="_blank" rel="noreferrer" className="ai-confluence-card">
-                    <BookOpen size={15} />
-                    <span>
-                      <strong>{doc.title}</strong>
-                      <small>{doc.space ? `${doc.space} · ` : ""}{doc.excerpt || "Mở trang Confluence"}</small>
-                    </span>
-                    <ArrowUpRight size={14} />
-                  </a>
-                ))}
-              </div>
-            )}
           </div>
         ))}
-        {pending && (
+        {draft && (
+          <div className="ai-turn ai-turn-assistant" aria-live="off" aria-busy={pending}>
+            <strong><Sparkles size={13} />Life AI</strong>
+            <AnswerMarkdown text={draft} />
+          </div>
+        )}
+        {pending && !draft && (
           <div className="ai-pending" role="status">
             <LoaderCircle size={16} className="is-spinning" />
             Đang tìm trong hộp thư…
@@ -340,7 +372,7 @@ export function InboxAssistant({
           id="ai-question"
           value={question}
           onChange={(event) => setQuestion(event.target.value)}
-          placeholder="Hỏi Life AI về tin nhắn hoặc tài liệu…"
+          placeholder="Hỏi Life AI về tin nhắn hoặc tác vụ…"
           maxLength={1500}
           rows={3}
           onKeyDown={(event) => {
@@ -356,7 +388,7 @@ export function InboxAssistant({
       </form>
       <p className="ai-scope">
         {data.messages.length} tin nhắn · {activeAppsCount} nguồn AI
-        {excludedChannels.length > 0 ? ` (${excludedChannels.length} kênh đang tắt AI)` : ""}
+        {data.apps.length > activeAppsCount ? ` (${data.apps.length - activeAppsCount} kênh đang tắt AI)` : ""}
         <span>Enter để gửi · Shift + Enter xuống dòng</span>
       </p>
     </aside>

@@ -1,0 +1,12 @@
+.env
+.env.*
+.git/
+.next/
+.vercel/
+node_modules/
+.data/
+.impeccable/
+.taste-skill/
+*.sqlite
+*.sqlite-*
+*.db

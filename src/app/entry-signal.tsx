@@ -5,7 +5,7 @@ import { useState, type ReactNode } from "react";
 import { BrandMark } from "./brand-mark";
 import { Platform } from "./platform";
 
-const signals = ["Teams", "Zalo", "Email", "Messenger"] as const;
+const signals = ["Slack", "Email", "Outlook", "Jira"] as const;
 
 export function EntrySignal({ children }: { children?: ReactNode }) {
   const [paused, setPaused] = useState(false);

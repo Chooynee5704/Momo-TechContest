@@ -1,24 +1,29 @@
 import { AlertTriangle, ArrowRight, Check, ChevronRight, LogOut } from "lucide-react";
+import Link from "next/link";
 import { logOut, openWorkspace, startProvider } from "../account-actions";
 import { AppIcon } from "../app-icon";
-import { PROVIDER_GROUPS, providerIds, providers, type ProviderId } from "./providers";
+import { PROVIDER_GROUPS, providers, type ProviderId } from "./providers";
 
 export function ConnectForm({
   connected,
+  visibleProviders,
   reconnectNeeded = [],
-  hasDemoSelection,
+  unavailable,
+  hasOpenedWorkspace,
   outcome,
 }: {
   connected: ProviderId[];
+  visibleProviders: ProviderId[];
   reconnectNeeded?: ProviderId[];
-  hasDemoSelection: boolean;
+  unavailable: Partial<Record<ProviderId, string>>;
+  hasOpenedWorkspace: boolean;
   outcome?: "connected" | "cancelled" | "error" | "teams_personal_account";
 }) {
   return (
     <>
       <div className="entry-heading">
-        <h1>Kết nối kênh</h1>
-        <p>Chọn từng kênh chính thức để cấp quyền chỉ đọc. Outlook và Teams tách riêng quyền để hỗ trợ cả tài khoản cá nhân.</p>
+        <h1>{hasOpenedWorkspace ? "Kết nối kênh" : "Kết nối hộp thư của bạn"}</h1>
+        <p>{hasOpenedWorkspace ? "Chọn kênh để cấp quyền đọc." : "Chọn kênh, cấp quyền đọc rồi vào hộp thư."}</p>
       </div>
       {outcome === "connected" && connected.length > 0 && (
         <p className="connect-status" role="status">
@@ -43,27 +48,27 @@ export function ConnectForm({
 
       <div className="connect-groups">
         {PROVIDER_GROUPS.map((group) => {
-          const items = providerIds.filter((id) => providers[id].group === group.id);
+          const items = visibleProviders.filter((id) => providers[id].group === group.id);
           return (
             <section key={group.id} className="connect-group" aria-label={group.title}>
               <div className="connect-group-head">
                 <h2>{group.title}</h2>
-                <p>{group.subtitle}</p>
               </div>
               <div className="connect-channels">
                 {items.map((id) => {
                   const provider = providers[id];
                   const isConnected = connected.includes(id);
                   const needsReconnect = reconnectNeeded.includes(id);
-                  return (
-                    <form action={startProvider.bind(null, id)} key={id}>
-                      <button type="submit" className="connect-channel">
+                  const content = (
+                    <>
                         <span className="platform">
                           <AppIcon app={{ id: provider.channels[0], name: provider.label, logo: provider.logo }} />
                         </span>
                         <span className="connect-channel-text">
                           <strong>{provider.label}</strong>
-                          <small>{provider.details}</small>
+                          {id === "atlassian" && !isConnected && !unavailable[id] && (
+                            <small>Cần quyền truy cập một workspace Jira</small>
+                          )}
                         </span>
                         {needsReconnect ? (
                           <span className="connect-reconnect">
@@ -73,10 +78,20 @@ export function ConnectForm({
                           <span className="connect-connected">
                             <Check size={14} /> Đã kết nối
                           </span>
+                        ) : unavailable[id] ? (
+                          <span className="connect-unavailable">{unavailable[id]}</span>
                         ) : (
                           <ChevronRight className="connect-chevron" size={19} aria-hidden="true" />
                         )}
-                      </button>
+                    </>
+                  );
+                  return id === "atlassian" ? (
+                    <Link href="/connect/atlassian" className="connect-channel" key={id}>
+                      {content}
+                    </Link>
+                  ) : (
+                    <form action={startProvider.bind(null, id)} key={id}>
+                      <button type="submit" className="connect-channel">{content}</button>
                     </form>
                   );
                 })}
@@ -88,7 +103,7 @@ export function ConnectForm({
 
       <form action={openWorkspace} className="connect-workspace">
         <button type="submit" className="primary-button entry-submit">
-          {connected.length || hasDemoSelection ? "Vào hộp thư" : "Bỏ qua, xem hộp thư mẫu"}
+          {connected.length || hasOpenedWorkspace ? "Vào hộp thư" : "Bỏ qua, vào hộp thư"}
           <ArrowRight size={17} />
         </button>
       </form>

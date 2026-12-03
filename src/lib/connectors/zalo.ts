@@ -185,11 +185,11 @@ export const zaloConnector: Connector = {
     if (process.env.LIFE_INBOX_ZALO_DEBUG === "1") {
       console.info("[zalo-webhook] payload:", JSON.stringify(payload));
     }
-    const account = findConnectedAccountForWebhook("zalo");
+    const account = await findConnectedAccountForWebhook("zalo");
     if (!account) return [];
 
     const mapped = mapZaloWebhookPayload(account.userId, payload);
-    insertMessagesIgnore(mapped);
+    await insertMessagesIgnore(mapped);
     return mapped;
   },
 };

@@ -1,9 +1,11 @@
 import { createCipheriv, createHash, randomBytes } from "node:crypto";
-import type { ProviderId } from "@/app/connect/providers";
+import { providerIds, type ProviderId } from "@/app/connect/providers";
 
 export type OAuthProviderId = "gmail" | "outlook" | "teams" | "slack" | "atlassian";
 
 const MICROSOFT_COMMON = "https://login.microsoftonline.com/common/oauth2/v2.0";
+const MICROSOFT_CONSUMERS = "https://login.microsoftonline.com/consumers/oauth2/v2.0";
+const MICROSOFT_ORGANIZATIONS = "https://login.microsoftonline.com/organizations/oauth2/v2.0";
 export const MICROSOFT_CONSUMER_TENANT_ID = "9188040d-6c67-4c5b-b112-36a304b66dad";
 
 const definitions: Record<
@@ -35,8 +37,8 @@ const definitions: Record<
     requiredScopeToken: "mail.read",
   },
   teams: {
-    auth: MICROSOFT_COMMON + "/authorize",
-    token: MICROSOFT_COMMON + "/token",
+    auth: MICROSOFT_ORGANIZATIONS + "/authorize",
+    token: MICROSOFT_ORGANIZATIONS + "/token",
     scope: "Chat.Read",
     extra: "offline_access User.Read",
     env: "MICROSOFT",
@@ -53,7 +55,7 @@ const definitions: Record<
   atlassian: {
     auth: "https://auth.atlassian.com/authorize",
     token: "https://auth.atlassian.com/oauth/token",
-    scope: "read:jira-work read:jira-user read:confluence-content.all search:confluence read:confluence-user",
+    scope: "read:jira-work read:jira-user",
     extra: "offline_access",
     env: "ATLASSIAN",
     requiredScopeToken: "read:jira-work",
@@ -65,27 +67,39 @@ export function isOAuthProvider(id: ProviderId): id is OAuthProviderId {
   return id === "gmail" || id === "outlook" || id === "teams" || id === "slack" || id === "atlassian";
 }
 
+export function microsoftPersonalOnly() {
+  return process.env.LIFE_INBOX_MICROSOFT_PERSONAL_ONLY === "1" || Boolean(process.env.LIFE_INBOX_MICROSOFT_PERSONAL_LOGIN?.trim());
+}
+
+export function visibleProviderIds() {
+  return providerIds.filter(id => id !== "teams" || Boolean(providerConfig(id)));
+}
+
 export function providerConfig(id: ProviderId) {
   if (!isOAuthProvider(id)) return null;
+  const personalOnly = microsoftPersonalOnly();
+  if (id === "teams" && personalOnly) return null;
   const definition = definitions[id];
   const clientId = process.env[`LIFE_INBOX_${definition.env}_CLIENT_ID`]?.trim();
-  const clientSecret = process.env[`LIFE_INBOX_${definition.env}_CLIENT_SECRET`]?.trim();
+  const clientSecret = process.env[`LIFE_INBOX_${definition.env}_CLIENT_SECRET`]?.trim() ?? "";
   const origin = process.env.LIFE_INBOX_PUBLIC_ORIGIN?.trim();
   const key = Buffer.from(process.env.LIFE_INBOX_OAUTH_KEY ?? "", "base64");
-  if (!clientId || !clientSecret || !origin || key.length !== 32) return null;
+  if (!clientId || !origin || key.length !== 32) return null;
 
   try {
     const url = new URL(origin);
     if (url.username || url.password || url.pathname !== "/" || url.search || url.hash) return null;
-    // Slack OAuth strictly requires HTTPS redirect URLs (rejects http://localhost)
-    if (id === "slack" && url.protocol !== "https:") return null;
     if (url.protocol !== "https:" && !(url.protocol === "http:" && ["127.0.0.1", "localhost"].includes(url.hostname))) return null;
+    const slackLoopback = id === "slack" && url.protocol === "http:";
+    if (!clientSecret && !slackLoopback) return null;
     return {
       ...definition,
+      ...(id === "outlook" && personalOnly ? { auth: `${MICROSOFT_CONSUMERS}/authorize`, token: `${MICROSOFT_CONSUMERS}/token` } : {}),
       id,
       clientId,
       clientSecret,
       key,
+      slackLoopback,
       origin: url.origin,
       redirectUri: new URL(`/api/oauth/${id}/callback`, url).href,
     };
@@ -115,6 +129,10 @@ export function createAuthorization(config: OAuthConfig) {
     delete params.scope;
     delete params.response_type;
     params.user_scope = config.scope;
+    if (config.slackLoopback) {
+      params.code_challenge = createHash("sha256").update(verifier).digest("base64url");
+      params.code_challenge_method = "S256";
+    }
   } else {
     params.code_challenge = createHash("sha256").update(verifier).digest("base64url");
     params.code_challenge_method = "S256";
@@ -192,6 +210,8 @@ export async function redeemAuthorization(config: OAuthConfig, code: string, ver
       code_verifier: verifier,
       code,
     });
+    if (config.slackLoopback) body.delete("client_secret");
+    if (config.id === "slack" && !config.slackLoopback) body.delete("code_verifier");
     response = await fetch(config.token, {
       method: "POST",
       body,
@@ -230,13 +250,9 @@ export async function redeemAuthorization(config: OAuthConfig, code: string, ver
     if (grant.ok === false) {
       throw new Error(typeof grant.error === "string" ? `Slack OAuth error: ${grant.error}` : "Slack OAuth failed");
     }
-    const token =
-      typeof grant.authed_user?.access_token === "string"
-        ? grant.authed_user.access_token
-        : typeof grant.access_token === "string"
-          ? grant.access_token
-          : null;
-    if (!token) throw new Error("Slack OAuth grant missing access_token");
+    const token = grant.authed_user?.access_token;
+    const scopes = grant.authed_user?.scope?.split(",") ?? [];
+    if (!token || !scopes.includes(config.requiredScopeToken)) throw new Error("Slack OAuth grant missing user permission");
     return {
       access_token: token,
       refresh_token:

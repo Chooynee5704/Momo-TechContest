@@ -64,6 +64,30 @@ export interface JiraRawIssue {
   };
 }
 
+export function jiraIssueSubjects(issue: JiraRawIssue, currentAccountId: string): string[] {
+  const subjects = new Set<string>();
+  function add(accountId: unknown) {
+    if (typeof accountId === "string" && accountId !== "unknown" && /^[a-z0-9:-]{1,128}$/i.test(accountId)) {
+      subjects.add(accountId);
+    }
+  }
+  function visit(input: unknown) {
+    if (!input || typeof input !== "object") return;
+    const node = input as AdfNode;
+    if (node.type === "mention") add(node.attrs?.id);
+    if (Array.isArray(node.content)) node.content.forEach(visit);
+  }
+  add(currentAccountId);
+  add(issue.fields.assignee?.accountId);
+  add(issue.fields.reporter?.accountId);
+  visit(issue.fields.description);
+  for (const comment of issue.fields.comment?.comments?.slice(-15) ?? []) {
+    add(comment.author?.accountId);
+    visit(comment.body);
+  }
+  return [...subjects];
+}
+
 export function mapJiraIssueToMessages(
   userId: string,
   siteUrl: string,
@@ -243,6 +267,10 @@ export const jiraConnector: Connector = {
       }
     }
 
+    if (!currentAccountId || currentAccountId === "unknown" || !/^[a-z0-9:-]{1,128}$/i.test(currentAccountId)) {
+      throw new Error("Không xác định được tài khoản Jira để đồng bộ.");
+    }
+    const retrievedAt = Date.now();
     const jql = "(assignee = currentUser() OR watcher = currentUser()) AND updated >= -7d ORDER BY updated DESC";
     const searchUrl = `https://api.atlassian.com/ex/jira/${encodeURIComponent(meta.cloudId)}/rest/api/3/search/jql`;
     const res = await fetch(searchUrl, {
@@ -263,11 +291,13 @@ export const jiraConnector: Connector = {
 
     const data = (await res.json()) as { issues?: JiraRawIssue[] };
     const messages: UnifiedMessage[] = [];
+    const subjectsByThread = new Map<string, string[]>();
     let newestUpdated = cursor;
 
     for (const issue of data.issues ?? []) {
       const mapped = mapJiraIssueToMessages(account.userId, meta.siteUrl, currentAccountId, issue);
       messages.push(...mapped);
+      subjectsByThread.set(issue.key, jiraIssueSubjects(issue, currentAccountId));
       if (issue.fields.updated && (!newestUpdated || issue.fields.updated > newestUpdated)) {
         newestUpdated = issue.fields.updated;
       }
@@ -276,6 +306,7 @@ export const jiraConnector: Connector = {
     return {
       messages: messages.slice(0, 100),
       nextCursor: newestUpdated ?? new Date().toISOString(),
+      jiraPrivacy: { retrievedAt, subjectsByThread },
     };
   },
 };

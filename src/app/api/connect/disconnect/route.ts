@@ -1,7 +1,6 @@
 import { getUser } from "@/lib/accounts";
 import { deleteConnectedAccount } from "@/lib/connectors/store";
-import { disconnectTelegram } from "@/lib/connectors/telegram";
-import { isChannelId } from "@/lib/connectors/types";
+import { isOAuthChannel } from "@/lib/connectors/types";
 
 export async function POST(request: Request) {
   const user = await getUser();
@@ -15,20 +14,15 @@ export async function POST(request: Request) {
   }
 
   if (body.provider === "atlassian") {
-    deleteConnectedAccount(user.id, "jira");
-    deleteConnectedAccount(user.id, "confluence");
+    await deleteConnectedAccount(user.id, "jira");
     return Response.json({ ok: true });
   }
 
   const ch = typeof body.channel === "string" ? body.channel : typeof body.provider === "string" ? body.provider : "";
-  if (!isChannelId(ch)) {
+  if (!isOAuthChannel(ch)) {
     return Response.json({ error: "Kênh không hợp lệ." }, { status: 400 });
   }
 
-  if (ch === "telegram") {
-    await disconnectTelegram(user.id);
-  } else {
-    deleteConnectedAccount(user.id, ch);
-  }
+  await deleteConnectedAccount(user.id, ch);
   return Response.json({ ok: true });
 }

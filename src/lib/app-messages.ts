@@ -8,8 +8,8 @@ const plain = (value: string) => value.replace(/<[^>]*>/g, " ").replace(/&nbsp;/
 export async function loadAppFeed(userId: string, channel: Channel): Promise<AppFeed> {
   const id = channel === "Email" ? "gmail" : channel === "Teams" ? "teams" : null;
   const config = id && providerConfig(id);
-  const encrypted = id && getProviderGrant(userId, id);
-  if (!id || !config || !encrypted) return { channel, status: "disconnected", messages: [], note: channel === "Zalo" || channel === "Messenger" ? "Chưa hỗ trợ hộp thư cá nhân. Kết nối tài khoản doanh nghiệp để tiếp tục." : "Kết nối tài khoản để xem tin nhắn của bạn." };
+  const encrypted = id && await getProviderGrant(userId, id);
+  if (!id || !config || !encrypted) return { channel, status: "disconnected", messages: [], note: "Kết nối tài khoản để xem tin nhắn của bạn." };
   try {
     const [iv, tag, data] = encrypted.split(".").map(part => Buffer.from(part, "base64url"));
     const decipher = createDecipheriv("aes-256-gcm", config.key, iv);
@@ -20,7 +20,7 @@ export async function loadAppFeed(userId: string, channel: Channel): Promise<App
     if (!refreshed.ok) throw new Error("refresh");
     const fresh = await refreshed.json();
     if (!fresh.access_token) throw new Error("token");
-    saveProviderConnection(userId, id, encryptGrant(config.key, userId, id, { ...grant, ...fresh }));
+    await saveProviderConnection(userId, id, encryptGrant(config.key, userId, id, { ...grant, ...fresh }));
     async function get(url: string) {
       const response = await fetch(url, { headers: { Authorization: `Bearer ${fresh.access_token}` }, cache: "no-store", signal: AbortSignal.timeout(15000) });
       if (!response.ok) throw new Error("provider");

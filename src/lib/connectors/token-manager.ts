@@ -1,7 +1,7 @@
-import { getDb } from "@/lib/db";
+import { appDb } from "@/lib/db";
 import { providerConfig, type OAuthProviderId } from "@/lib/provider-oauth";
 import { decryptSecret, encryptSecret } from "./crypto";
-import { markAccountNeedsReconnect, updateAccountTokens, upsertConnectedAccount } from "./store";
+import { clearRevokedJiraGrant, markAccountNeedsReconnect, updateAccountTokens, upsertConnectedAccount } from "./store";
 import type { ChannelId, ConnectedAccount } from "./types";
 
 export class ReconnectRequiredError extends Error {
@@ -24,8 +24,8 @@ export function tokenAad(userId: string, channel: ChannelId, kind: "access" | "r
   return `${userId}:${channel}:${kind}`;
 }
 
-export function migrateLegacyGrantIfNeeded(userId: string, channel: "gmail" | "teams"): ConnectedAccount | null {
-  const row = getDb()
+export async function migrateLegacyGrantIfNeeded(userId: string, channel: "gmail" | "teams"): Promise<ConnectedAccount | null> {
+  const row = await appDb
     .prepare("SELECT grant FROM provider_connections WHERE user_id = ? AND provider = ?")
     .get(userId, channel) as { grant?: string } | undefined;
   const legacyEnc = typeof row?.grant === "string" ? row.grant : null;
@@ -76,7 +76,8 @@ export async function ensureFreshAccessToken(
   }
 
   if (!account.refreshTokenEnc) {
-    markAccountNeedsReconnect(account.id, true);
+    if (account.channel === "jira") await clearRevokedJiraGrant(account);
+    else await markAccountNeedsReconnect(account.id, true);
     throw new ReconnectRequiredError();
   }
 
@@ -101,7 +102,7 @@ export async function ensureFreshAccessToken(
       body: new URLSearchParams({
         grant_type: "refresh_token",
         client_id: config.clientId,
-        client_secret: config.clientSecret,
+        ...(config.slackLoopback ? {} : { client_secret: config.clientSecret }),
         refresh_token: refreshToken,
       }),
       cache: "no-store",
@@ -110,7 +111,13 @@ export async function ensureFreshAccessToken(
   }
 
   if (!response.ok) {
-    markAccountNeedsReconnect(account.id, true);
+    if (account.channel === "jira") {
+      const error = await response.json().catch(() => null) as { error?: string } | null;
+      if (error?.error !== "invalid_grant") throw new Error(`Atlassian OAuth lỗi HTTP ${response.status}`);
+      await clearRevokedJiraGrant(account);
+    } else {
+      await markAccountNeedsReconnect(account.id, true);
+    }
     throw new ReconnectRequiredError("Refresh token bị từ chối. Vui lòng kết nối lại kênh.");
   }
 
@@ -120,7 +127,8 @@ export async function ensureFreshAccessToken(
     expires_in?: number;
   };
   if (typeof fresh.access_token !== "string" || !fresh.access_token) {
-    markAccountNeedsReconnect(account.id, true);
+    if (account.channel === "jira") throw new Error("Atlassian không trả access token.");
+    await markAccountNeedsReconnect(account.id, true);
     throw new ReconnectRequiredError();
   }
 
@@ -132,24 +140,7 @@ export async function ensureFreshAccessToken(
       ? encryptSecret(fresh.refresh_token, tokenAad(account.userId, account.channel, "refresh"))
       : null;
 
-  updateAccountTokens(account.id, nextAccessEnc, nextRefreshEnc, expiresAt);
-
-  // If Atlassian shares credentials between Jira and Confluence, keep sibling in sync too
-  if (account.channel === "jira" || account.channel === "confluence") {
-    const siblingChannel: ChannelId = account.channel === "jira" ? "confluence" : "jira";
-    const { getConnectedAccount } = await import("./store");
-    const sibling = getConnectedAccount(account.userId, siblingChannel);
-    if (sibling) {
-      updateAccountTokens(
-        sibling.id,
-        encryptSecret(fresh.access_token, tokenAad(account.userId, siblingChannel, "access")),
-        typeof fresh.refresh_token === "string" && fresh.refresh_token
-          ? encryptSecret(fresh.refresh_token, tokenAad(account.userId, siblingChannel, "refresh"))
-          : null,
-        expiresAt,
-      );
-    }
-  }
+  await updateAccountTokens(account.id, nextAccessEnc, nextRefreshEnc, expiresAt);
 
   return fresh.access_token;
 }

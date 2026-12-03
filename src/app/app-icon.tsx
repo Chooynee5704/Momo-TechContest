@@ -2,11 +2,8 @@ import Image from "next/image";
 import type { InboxApp } from "./inbox-data";
 const appLogos: Record<string, string> = {
   gmail: "/brands/gmail.svg", email: "/brands/gmail.svg", slack: "/brands/slack.svg",
-  telegram: "/brands/telegram.svg", teams: "/brands/teams.svg", zalo: "/brands/zalo.png",
-  messenger: "/brands/messenger.png", discord: "/brands/discord.svg",
-  outlook: "/brands/outlook.svg", whatsapp: "/brands/whatsapp.svg",
+  teams: "/brands/teams.svg", outlook: "/brands/outlook.svg",
   jira: "/brands/jira.svg", "jira cloud": "/brands/jira.svg",
-  confluence: "/brands/confluence.svg", "confluence cloud": "/brands/confluence.svg",
   atlassian: "/brands/jira.svg",
 };
 export function AppIcon({ app }: { app: InboxApp }) {

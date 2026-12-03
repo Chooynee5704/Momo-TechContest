@@ -16,6 +16,13 @@ export function isChannelId(value: unknown): value is ChannelId {
   return typeof value === "string" && (CHANNEL_IDS as readonly string[]).includes(value);
 }
 
+export const OAUTH_CHANNELS = ["gmail", "outlook", "teams", "slack", "jira"] as const;
+export type OAuthChannel = (typeof OAUTH_CHANNELS)[number];
+
+export function isOAuthChannel(value: unknown): value is OAuthChannel {
+  return typeof value === "string" && (OAUTH_CHANNELS as readonly string[]).includes(value);
+}
+
 export type MessageLayout = "email" | "chat" | "work-item";
 
 export interface WorkItemComment {
@@ -78,6 +85,7 @@ export interface SyncState {
 export interface SyncResult {
   messages: UnifiedMessage[];
   nextCursor: string | null;
+  jiraPrivacy?: { retrievedAt: number; subjectsByThread: Map<string, string[]> };
 }
 
 export interface Connector {

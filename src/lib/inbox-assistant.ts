@@ -5,9 +5,9 @@ export type AssistantAnswer = {
   answer: string;
   sourceIds: string[];
   confluenceCitations?: ConfluenceCitation[];
-  mode: "demo" | "ai";
+  mode: "local" | "ai";
 };
-
+export const maxAssistantRequestBytes = 20000;
 const normalize = (value: string) => value.normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/đ/g, "d").toLowerCase();
 
 export function answerFromInbox(
@@ -31,7 +31,7 @@ export function answerFromInbox(
   const relevant = ranked.filter(item => (!namedPeople.length || namedPeople.includes(item.message.sender)) && (!namedApps.length || namedApps.includes(item.message.appId)) && (overview || unread || item.score > 0)).slice(0, 5).map(item => item.message);
 
   if (!relevant.length && !confluenceCitations.length) {
-    return { answer: "Mình chưa tìm thấy thông tin phù hợp trong hộp thư. Bạn thử hỏi tên người gửi, ứng dụng hoặc một từ khóa cụ thể nhé.", sourceIds: [], mode: "demo" };
+    return { answer: "Mình chưa tìm thấy thông tin phù hợp trong hộp thư. Bạn thử hỏi tên người gửi, ứng dụng hoặc một từ khóa cụ thể nhé.", sourceIds: [], mode: "local" };
   }
 
   const parts: string[] = [];
@@ -46,6 +46,6 @@ export function answerFromInbox(
     answer: parts.join("\n\n"),
     sourceIds: relevant.map(m => m.id),
     ...(confluenceCitations.length ? { confluenceCitations } : {}),
-    mode: "demo",
+    mode: "local",
   };
 }
