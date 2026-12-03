@@ -1,7 +1,7 @@
 # Life inbox — Tài liệu Hướng dẫn sử dụng & Cài đặt (theo quy trình thực tế)
 
 > **Truy cập trực tiếp (Live HTTPS):** https://lifeinbox.gdev.id.vn  
-> **Tải bản in đầy đủ (6 trang, có mũi tên chỉ dẫn trên từng màn hình):** [Life-inbox-Huong-dan-su-dung.pdf](./Life-inbox-Huong-dan-su-dung.pdf) · [Life-inbox-Huong-dan-su-dung.docx](./Life-inbox-Huong-dan-su-dung.docx)
+> **Tải bản in đầy đủ (7 trang, 10 ảnh có mũi tên chỉ dẫn từng cú click):** [Life-inbox-Huong-dan-su-dung.pdf](./Life-inbox-Huong-dan-su-dung.pdf) · [Life-inbox-Huong-dan-su-dung.docx](./Life-inbox-Huong-dan-su-dung.docx)
 
 ---
 
@@ -30,20 +30,43 @@ Mở trình duyệt và truy cập **https://lifeinbox.gdev.id.vn**. Hệ thốn
 
 ## Bước 2: Kết nối kênh & Cấp quyền chỉ đọc OAuth 2.0 (`/connect`)
 
-Sau khi đăng nhập (hoặc mở tab **Kênh** bất kỳ lúc nào), bạn cấp quyền chỉ đọc cho từng nền tảng qua OAuth 2.0 chính thức:
+Sau khi đăng nhập lần đầu (hoặc bấm tab **Kênh** trên thanh trái bất kỳ lúc nào), bạn sẽ vào trang **Kết nối kênh** (`/connect`). Nhấn trực tiếp vào từng dòng kênh để bắt đầu quy trình xác thực OAuth 2.0 chỉ đọc:
 
 ![Màn hình kết nối kênh](./images/guide/step-02-connect.png)
 
-1. **① Nhóm Email (`Gmail`, `Outlook`):** Bấm từng kênh để đăng nhập Google/Microsoft và cấp quyền chỉ đọc. *(Microsoft Teams tự hiển thị khi cấu hình Microsoft Entra cho tài khoản tổ chức/trường học.)*
-2. **② Nhóm Công việc (`Slack`, `Jira & Confluence Cloud`):** Slack đồng bộ các kênh/tin nhắn bạn có quyền xem; Jira & Confluence dùng chung Atlassian OAuth 2.0 (3LO).
-3. **③ Vào hộp thư:** Bấm **Vào hộp thư →** sau khi kết nối (hoặc bỏ qua để xem giao diện trước).
+### Nhấn vào từng kênh trên `/connect` sẽ mở ra màn hình gì?
 
-### Kết nối Jira & Confluence Cloud (1 lần cấp quyền cho cả 2)
+| Nhấn vào kênh | Màn hình mở ra tiếp theo | Thao tác xác nhận |
+|---|---|---|
+| **Gmail** | Chuyển sang trang **Đăng nhập Google** (`accounts.google.com`) kèm hộp thoại xin quyền chỉ đọc *Xem email Gmail* (`gmail.readonly`). | Chọn tài khoản Google → bấm **Tiếp tục / Cho phép (Allow)** → tự động quay về `/connect`. |
+| **Outlook / Teams** | Chuyển sang trang **Đăng nhập Microsoft** (`login.microsoftonline.com`) xin quyền `Mail.Read` (hoặc `Chat.Read` nếu dùng Teams tổ chức). | Đăng nhập tài khoản Microsoft → bấm **Accept / Yes** → tự động quay về `/connect`. |
+| **Slack** | Chuyển sang trang **Find your workspace \| Slack** (`slack.com`) để nhập tên workspace và xem danh sách quyền đọc kênh/DM. | Nhập URL workspace (hoặc chọn workspace sẵn có) → bấm **Allow** → tự động quay về `/connect`. |
+| **Jira & Confluence Cloud** | Mở trước màn hình hướng dẫn `/connect/atlassian` (**hình bên dưới**) nhắc chọn đúng tài khoản vào được site `*.atlassian.net`. | Đọc lưu ý → bấm nút đen **Tiếp tục đến Atlassian ↗** để sang trang đăng nhập Atlassian. |
+
+### 2.1. Nhấn vào Jira & Confluence Cloud → mở `/connect/atlassian`
 
 ![Cấp quyền Jira và Confluence Cloud](./images/guide/step-03-connect-atlassian.png)
 
-1. **① Chọn tài khoản có quyền vào site `*.atlassian.net`:** Nếu site bật cả Jira lẫn Confluence, hệ thống tự động kết nối đồng thời cả hai kênh (và tự đồng bộ xoay vòng refresh token giữa Jira ↔ Confluence).
-2. **② Bấm Tiếp tục đến Atlassian → Accept:** Khi muốn dừng đồng bộ, quay lại `/connect/atlassian` và bấm **Ngắt kết nối** để xóa sạch token và dữ liệu đã đồng bộ.
+1. **① Lưu ý trước khi tiếp tục:** Dùng tài khoản Atlassian mở được Jira hoặc Confluence tại `*.atlassian.net`. Một lần cấp quyền duy nhất sẽ tự động nối **cả Jira Cloud lẫn Confluence Cloud** nếu site của bạn bật cả hai.
+2. **② Bấm `Tiếp tục đến Atlassian ↗`:** Chuyển ngay sang trang đăng nhập chính thức của Atlassian (`id.atlassian.com`).
+
+### 2.2. Nhấn `Tiếp tục đến Atlassian ↗` → Đăng nhập & bấm `Accept`
+
+![Trang đăng nhập Atlassian OAuth](./images/guide/step-03b-atlassian-oauth.png)
+
+1. **① Đăng nhập tài khoản Atlassian:** Nhập email có quyền vào Jira/Confluence rồi bấm **Continue** (hoặc chọn **③** đăng nhập nhanh qua Google / Microsoft / Apple / Slack).
+2. **② Màn hình tiếp theo — Chọn site & bấm `Accept`:** Trong ô **Use app on**, chọn đúng site `*.atlassian.net` → kiểm tra danh sách quyền chỉ đọc Jira + Confluence → bấm **Accept**.
+3. Sau khi bấm **Accept**, Atlassian tự động chuyển trình duyệt về `/api/oauth/atlassian/callback` → lưu token mã hóa **AES-256-GCM** rồi đưa bạn về `/connect?outcome=connected`.
+
+### 2.3. Quay về Life inbox → Hiện trạng thái `✓ Đã kết nối`
+
+![Trạng thái đã kết nối sau khi cấp quyền](./images/guide/step-03c-connect-done.png)
+
+1. **① Thông báo xác nhận thành công:** Hiện rõ dòng **`✓ Đã cấp quyền cho Life inbox.`** ngay dưới tiêu đề *(nếu ở bước OAuth bạn bấm Hủy, màn hình sẽ báo "Bạn đã hủy cấp quyền. Bạn có thể thử lại bất cứ lúc nào.")*.
+2. **② Trạng thái kênh chuyển sang `✓ Đã kết nối`:** Các dòng kênh nối thành công tự đổi từ mũi tên `>` sang nhãn **`✓ Đã kết nối`**.
+   - Nếu sau này token hết hạn/bị thu hồi, nhãn sẽ đổi sang **`⚠ Cần kết nối lại`** — bạn chỉ cần bấm vào kênh đó để cấp quyền lại.
+   - Nếu muốn dừng đồng bộ, mở lại `/connect/<tên-kênh>` (ví dụ `/connect/atlassian`) và bấm nút đỏ **`Ngắt kết nối`** để xóa sạch token cùng dữ liệu đã đồng bộ của kênh đó.
+3. **③ Bấm `Vào hộp thư →`:** Vào trang chủ (`/`), hệ thống tự động gọi đồng bộ tin nhắn từ tất cả kênh có nhãn **`✓ Đã kết nối`**.
 
 ---
 
