@@ -124,8 +124,15 @@ export function InboxAssistant({
   async function ask(text: string, retry = false) {
     if (!text.trim() || request.current) return;
     const id = session?.id ?? createId();
-    const prior = retry ? turns.slice(0, -1) : turns;
-    const nextTurns: Turn[] = retry ? turns : [...turns, { id: createId(), role: "user", text }];
+    const lastTurn = turns.at(-1);
+    const isDuplicateAfterError =
+      !retry &&
+      Boolean(error) &&
+      lastTurn?.role === "user" &&
+      lastTurn.text.trim() === text.trim();
+    const effectiveRetry = retry || isDuplicateAfterError;
+    const prior = effectiveRetry ? turns.slice(0, -1) : turns;
+    const nextTurns: Turn[] = effectiveRetry ? turns : [...turns, { id: createId(), role: "user", text }];
     if (
       !update((value) => ({
         activeId: id,

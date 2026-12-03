@@ -1,6 +1,15 @@
 import type { ConfluenceCitation } from "./connectors/types";
 import { streamLines } from "./stream-lines";
-import { requestGemini, type GeminiChunk } from "./gemini";
+import { geminiModel, requestGemini, type GeminiChunk } from "./gemini";
+
+export class GeminiHttpError extends Error {
+  readonly status: number;
+  constructor(status: number) {
+    super(`Gemini returned HTTP ${status}`);
+    this.name = "GeminiHttpError";
+    this.status = status;
+  }
+}
 
 export type InboxStreamEvent =
   | { type: "delta"; text: string }
@@ -64,9 +73,14 @@ async function* inboxEvents(
     }
   }
 
-  if (finishReason !== "STOP") throw new Error("Gemini response incomplete");
-  if (!readingSources && pending) yield { type: "delta", text: pending };
-  if (!hasAnswer && (readingSources || !pending.trim())) throw new Error("Gemini response is empty");
+  if (!readingSources && pending) {
+    hasAnswer ||= !!pending.trim();
+    yield { type: "delta", text: pending };
+  }
+  if (!hasAnswer) throw new Error(`Gemini response empty (${finishReason ?? "unknown"})`);
+  if (finishReason !== "STOP" && finishReason !== "MAX_TOKENS") {
+    throw new Error(`Gemini response incomplete (${finishReason ?? "unknown"})`);
+  }
 
   const sourceIds = readingSources
     ? [...new Set(pending.trim().split(/\s*,\s*/).filter(id => validIds.has(id)))]
@@ -97,13 +111,16 @@ export async function streamGeminiInbox({
 Viết câu trả lời trực tiếp bằng Markdown. Sau phần trả lời, thêm một dòng cuối theo đúng mẫu:
 ${sourceMarker.trim()}id1,id2
 Thay id1,id2 bằng danh sách ID tin nhắn thực sự hỗ trợ câu trả lời. Khi không có nguồn, chỉ ghi dấu ${sourceMarker.trim()}. Không bọc dấu này trong Markdown.`,
-    generationConfig: { maxOutputTokens: 4096 },
+    generationConfig: {
+      maxOutputTokens: 8192,
+      ...(/^gemini-3[.-]/.test(geminiModel()) && { thinkingConfig: { thinkingLevel: "MINIMAL" } }),
+    },
     signal: AbortSignal.any([signal, upstream.signal, AbortSignal.timeout(45000)]),
     stream: true,
   });
   if (!response.ok || !response.body) {
     await response.body?.cancel();
-    throw new Error(`Gemini returned HTTP ${response.status}`);
+    throw new GeminiHttpError(response.status);
   }
 
   const events = inboxEvents(response.body, new Set(sourceIds), confluenceCitations);
@@ -115,8 +132,9 @@ Thay id1,id2 bằng danh sách ID tin nhắn thực sự hỗ trợ câu trả l
         const event = await events.next();
         if (event.done) controller.close();
         else controller.enqueue(encode(event.value));
-      } catch {
+      } catch (err) {
         if (upstream.signal.aborted) return;
+        console.warn("[gemini-inbox-stream]", err instanceof Error ? err.message : "unknown_error");
         controller.enqueue(encode({ type: "error", message: errorMessage }));
         controller.close();
       }
