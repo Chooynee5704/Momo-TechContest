@@ -39,8 +39,15 @@ type Overlay =
   | { type: "message"; message: Message }
   | { type: "task"; task: Task };
 
-type WorkspaceState = { version?: number; tasks: Task[]; completed: string[]; read: string[]; scannedMessageIds?: string[]; allowedLiveAi?: ChannelId[] };
-const emptyWorkspace: WorkspaceState = { version: 4, tasks: [], completed: [], read: [] };
+type WorkspaceState = {
+  version?: number;
+  tasks: Task[];
+  completed: string[];
+  read: string[];
+  scannedMessageIds?: string[];
+  disabledLiveAi?: ChannelId[];
+};
+const emptyWorkspace: WorkspaceState = { version: 5, tasks: [], completed: [], read: [], disabledLiveAi: [] };
 const emptySnapshot = JSON.stringify(emptyWorkspace);
 const legacySampleTaskIds = new Set(["t1", "t2", "t3", "handover-deadline", "meal-linh", "meal-huy"]);
 const isSampleMessage = (id: string) => /^(?:mock-\d+|m[1-5]|handover-deadline|meal-linh|meal-huy)$/.test(id);
@@ -53,17 +60,17 @@ function getSnapshot(storageKey: string) {
     if (!stored) return emptySnapshot;
     const parsed: WorkspaceState = JSON.parse(stored);
     if (!Array.isArray(parsed.tasks) || !Array.isArray(parsed.completed) || !Array.isArray(parsed.read)) return emptySnapshot;
-    if (parsed.version === 4) return stored;
+    if (parsed.version === 5) return stored;
     const sampleTaskIds = new Set(parsed.tasks.filter(task =>
       legacySampleTaskIds.has(task.id) || [task.messageId, ...(task.messageIds ?? [])].some(id => id && isSampleMessage(id)),
     ).map(task => task.id));
     return JSON.stringify({
-      ...parsed,
-      version: 4,
+      version: 5,
       tasks: parsed.tasks.filter(task => !sampleTaskIds.has(task.id)),
       completed: parsed.completed.filter(id => !sampleTaskIds.has(id)),
       read: parsed.read.filter(id => !isSampleMessage(id)),
       scannedMessageIds: parsed.scannedMessageIds?.filter(id => !isSampleMessage(id)),
+      disabledLiveAi: [],
     });
   }
   catch { return emptySnapshot; }
@@ -164,7 +171,14 @@ export function Workspace({
   let workspace: WorkspaceState;
   try { workspace = JSON.parse(snapshot); } catch { workspace = emptyWorkspace; }
   const { tasks: allTasks, completed, read } = workspace;
-  const allowedLiveAiChannels = workspace.allowedLiveAi ?? [];
+  const connectedLiveChannels = Array.from(
+    new Set<ChannelId>([
+      ...livePayload.accounts.map((account) => account.channel),
+      ...inboxData.apps.map((app) => app.id as ChannelId),
+    ]),
+  );
+  const disabledLiveAi = new Set<ChannelId>(workspace.disabledLiveAi ?? []);
+  const allowedLiveAiChannels = connectedLiveChannels.filter((channel) => !disabledLiveAi.has(channel));
   const tasks = allTasks.filter((task) => task.from === personalTaskSource || task.from === "Jira Cloud" || (task.messageId && workspace.scannedMessageIds?.includes(task.messageId)) || enabledChannels.some((channel) => sourceId(channel) === sourceId(task.from)) || inboxData.apps.some((app) => app.id === sourceId(task.from)));
   const openTasks = tasks.filter((task) => !completed.includes(task.id));
   const deadlineCount = openTasks.filter((task) => task.scheduleType === "deadline" && taskTime(task) !== null).length;
@@ -250,10 +264,10 @@ export function Workspace({
   }
 
   function toggleAiChannel(channel: ChannelId) {
-    const next = allowedLiveAiChannels.includes(channel)
-      ? allowedLiveAiChannels.filter((item) => item !== channel)
-      : [...allowedLiveAiChannels, channel];
-    save({ ...workspace, allowedLiveAi: next });
+    const nextDisabled = disabledLiveAi.has(channel)
+      ? [...disabledLiveAi].filter((item) => item !== channel)
+      : [...disabledLiveAi, channel];
+    save({ ...workspace, version: 5, disabledLiveAi: nextDisabled });
   }
 
   function navigate(next: View) {

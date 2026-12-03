@@ -1,6 +1,5 @@
 import type { InboxApp, InboxData, InboxMessage } from "@/app/inbox-data";
 import { intlLocales, type Locale } from "@/lib/i18n/config";
-import { fmt } from "@/lib/i18n/format";
 import { serverDictionaryFor } from "@/lib/i18n/load";
 import { extractJiraTaskSuggestions } from "./jira";
 import { connectors } from "./registry";
@@ -183,14 +182,6 @@ export async function buildLiveInboxData(userId: string, options: { locale: Loca
     };
   });
 
-  const failingChannels = Object.values(syncMap)
-    .filter((state) => channels.includes(state.channel) && (state.lastError || state.needsReconnect))
-    .map((s) => CHANNEL_META[s.channel]?.name ?? s.channel);
-
-  const errorBanner = failingChannels.length
-    ? fmt(text.feeds.channelsFailing, { channels: failingChannels.join(", ") })
-    : "";
-
   const counts = new Map<ChannelId, number>();
   for (const m of allMessages) {
     counts.set(m.channel, (counts.get(m.channel) ?? 0) + 1);
@@ -201,7 +192,7 @@ export async function buildLiveInboxData(userId: string, options: { locale: Loca
       apps,
       messages: allMessages.map((message) => unifiedToInboxMessage(message, locale)),
       loading: false,
-      error: errorBanner,
+      error: "",
     },
     jiraSuggestions: extractJiraTaskSuggestions(allMessages).map((suggestion) => ({
       ...suggestion,
