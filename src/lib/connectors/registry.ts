@@ -1,3 +1,4 @@
+import { confluenceConnector } from "./confluence";
 import { gmailConnector } from "./gmail";
 import { jiraConnector } from "./jira";
 import { outlookConnector } from "./outlook";
@@ -11,4 +12,5 @@ export const connectors: Partial<Record<ChannelId, Connector>> = {
   teams: teamsConnector,
   slack: slackConnector,
   jira: jiraConnector,
+  confluence: confluenceConnector,
 };

@@ -55,7 +55,7 @@ const definitions: Record<
   atlassian: {
     auth: "https://auth.atlassian.com/authorize",
     token: "https://auth.atlassian.com/oauth/token",
-    scope: "read:jira-work read:jira-user",
+    scope: "read:jira-work read:jira-user read:confluence-content.all search:confluence read:confluence-user",
     extra: "offline_access",
     env: "ATLASSIAN",
     requiredScopeToken: "read:jira-work",
@@ -295,6 +295,7 @@ export async function redeemAuthorization(config: OAuthConfig, code: string, ver
     const hasRequired = scopes.some(
       (scope) =>
         scope === requiredScope ||
+        (config.id === "atlassian" && (scope === "read:confluence-content.all" || scope === "search:confluence")) ||
         ((config.id === "teams" || config.id === "outlook") && scope === "https://graph.microsoft.com/" + requiredScope),
     );
     if (!hasRequired) {

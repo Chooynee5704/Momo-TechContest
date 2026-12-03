@@ -455,3 +455,43 @@ test("Slack mapper cleans mrkdwn, computes read state/permalink, and verifies X-
   assert.equal(slackMod.verifySlackSignature(rawBody, String(nowSec - 400), sig, undefined, nowSec), false);
   assert.equal(slackMod.mapSlackWebhookEvent("u1", JSON.parse(rawBody)).length, 1);
 });
+
+test("Atlassian token rotation syncs fresh access & refresh tokens between Jira and Confluence", async () => {
+  const oauthAccMod = await import("../src/lib/connectors/oauth-accounts.ts");
+  const typesMod = await import("../src/lib/connectors/types.ts");
+  assert.equal(typesMod.isOAuthChannel("confluence"), true);
+  assert.equal(oauthAccMod.oauthProviderForChannel("confluence"), "atlassian");
+
+  process.env.LIFE_INBOX_ATLASSIAN_CLIENT_ID = "atl-id";
+  process.env.LIFE_INBOX_ATLASSIAN_CLIENT_SECRET = "atl-secret";
+
+  const now = Date.now();
+  const jiraAcc = await storeMod.upsertConnectedAccount({
+    userId: "u1",
+    channel: "jira",
+    externalAccountId: "acme.atlassian.net",
+    accessTokenEnc: cryptoMod.encryptSecret("old-atl-access", tokenMod.tokenAad("u1", "jira", "access")),
+    refreshTokenEnc: cryptoMod.encryptSecret("old-atl-refresh", tokenMod.tokenAad("u1", "jira", "refresh")),
+    expiresAt: now + 10_000,
+    metaJson: JSON.stringify({ oauthClientId: "atl-id", cloudId: "cid-1", siteUrl: "https://acme.atlassian.net" }),
+  });
+  await storeMod.upsertConnectedAccount({
+    userId: "u1",
+    channel: "confluence",
+    externalAccountId: "acme.atlassian.net",
+    accessTokenEnc: cryptoMod.encryptSecret("old-atl-access", tokenMod.tokenAad("u1", "confluence", "access")),
+    refreshTokenEnc: cryptoMod.encryptSecret("old-atl-refresh", tokenMod.tokenAad("u1", "confluence", "refresh")),
+    expiresAt: now + 10_000,
+    metaJson: JSON.stringify({ oauthClientId: "atl-id", cloudId: "cid-1", siteUrl: "https://acme.atlassian.net" }),
+  });
+
+  const freshToken = await tokenMod.ensureFreshAccessToken(jiraAcc, {
+    nowMs: now,
+    fetchImpl: async () => Response.json({ access_token: "new-atl-access", refresh_token: "new-atl-refresh", expires_in: 3600 }),
+  });
+  assert.equal(freshToken, "new-atl-access");
+
+  const updatedConf = await storeMod.getConnectedAccount("u1", "confluence");
+  assert.equal(cryptoMod.decryptSecret(updatedConf.accessTokenEnc, tokenMod.tokenAad("u1", "confluence", "access")), "new-atl-access");
+  assert.equal(cryptoMod.decryptSecret(updatedConf.refreshTokenEnc, tokenMod.tokenAad("u1", "confluence", "refresh")), "new-atl-refresh");
+});

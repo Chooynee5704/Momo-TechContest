@@ -8,7 +8,7 @@ function toLegacyChannel(ch: ChannelId): Channel {
   if (ch === "gmail") return "Email";
   if (ch === "outlook") return "Outlook";
   if (ch === "slack") return "Slack";
-  if (ch === "jira") return "Jira";
+  if (ch === "jira" || ch === "confluence") return "Jira";
   return "Teams";
 }
 

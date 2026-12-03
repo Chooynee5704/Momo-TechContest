@@ -1,9 +1,9 @@
-import { providerConfig } from "@/lib/provider-oauth";
+import { providerConfig, type OAuthProviderId } from "@/lib/provider-oauth";
 import { getConnectedAccounts } from "./store";
 import { isOAuthChannel, type OAuthChannel, type ConnectedAccount } from "./types";
 
-export function oauthProviderForChannel(channel: OAuthChannel) {
-  return channel === "jira" ? "atlassian" : channel;
+export function oauthProviderForChannel(channel: OAuthChannel): OAuthProviderId {
+  return channel === "jira" || channel === "confluence" ? "atlassian" : channel;
 }
 
 function usesCurrentApp(account: ConnectedAccount): boolean {

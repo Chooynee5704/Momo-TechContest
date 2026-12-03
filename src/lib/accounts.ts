@@ -118,8 +118,8 @@ export async function saveProviderConnection(userId: string, id: ProviderId, gra
 }
 
 export async function getProviderConnections(userId: string): Promise<ProviderId[]> {
-  return (await getOAuthAccounts(userId)).flatMap(({ channel }) =>
-    isOAuthChannel(channel) ? [oauthProviderForChannel(channel)] : []);
+  return [...new Set((await getOAuthAccounts(userId)).flatMap(({ channel }) =>
+    isOAuthChannel(channel) ? [oauthProviderForChannel(channel)] : []))];
 }
 
 export async function getProviderGrant(userId: string, provider: ProviderId) {

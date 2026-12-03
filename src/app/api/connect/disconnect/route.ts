@@ -15,6 +15,7 @@ export async function POST(request: Request) {
 
   if (body.provider === "atlassian") {
     await deleteConnectedAccount(user.id, "jira");
+    await deleteConnectedAccount(user.id, "confluence");
     return Response.json({ ok: true });
   }
 

@@ -1,7 +1,7 @@
 export const channels = {
   Teams: { label: "Microsoft Teams", logo: "/brands/teams.svg" },
   Slack: { label: "Slack", logo: "/brands/slack.svg" },
-  Jira: { label: "Jira Cloud", logo: "/brands/jira.svg" },
+  Jira: { label: "Jira & Confluence", logo: "/brands/jira.svg" },
   Email: { label: "Gmail", logo: "/brands/gmail.svg" },
   Outlook: { label: "Outlook", logo: "/brands/outlook.svg" },
 } as const;

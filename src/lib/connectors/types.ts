@@ -16,7 +16,7 @@ export function isChannelId(value: unknown): value is ChannelId {
   return typeof value === "string" && (CHANNEL_IDS as readonly string[]).includes(value);
 }
 
-export const OAUTH_CHANNELS = ["gmail", "outlook", "teams", "slack", "jira"] as const;
+export const OAUTH_CHANNELS = ["gmail", "outlook", "teams", "slack", "jira", "confluence"] as const;
 export type OAuthChannel = (typeof OAUTH_CHANNELS)[number];
 
 export function isOAuthChannel(value: unknown): value is OAuthChannel {

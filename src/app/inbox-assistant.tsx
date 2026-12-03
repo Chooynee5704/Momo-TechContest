@@ -9,7 +9,7 @@ import type { InboxStreamEvent } from "@/lib/gemini-inbox-stream";
 import type { InboxData } from "./inbox-data";
 import type { AssistantAnswer } from "@/lib/inbox-assistant";
 import { maxAssistantRequestBytes } from "@/lib/inbox-assistant";
-import type { ChannelId } from "@/lib/connectors/types";
+import type { ChannelId, ConfluenceCitation } from "@/lib/connectors/types";
 import { AppIcon } from "./app-icon";
 
 function createId() {
@@ -21,6 +21,7 @@ type Turn = {
   role: "user" | "assistant";
   text: string;
   sourceIds?: string[];
+  confluenceCitations?: ConfluenceCitation[];
   mode?: string;
 };
 type Session = { id: string; title: string; updatedAt: number; turns: Turn[] };
@@ -184,7 +185,12 @@ export function InboxAssistant({
           }
         }
         if (!done) throw new Error("Phản hồi bị gián đoạn. Bạn thử gửi lại câu hỏi nhé.");
-        result = { answer, sourceIds: done.sourceIds, mode: "ai" };
+        result = {
+          answer,
+          sourceIds: done.sourceIds,
+          ...(done.confluenceCitations?.length ? { confluenceCitations: done.confluenceCitations } : {}),
+          mode: "ai",
+        };
       } else {
         result = await response.json();
         if (!response.ok) throw new Error(result.error || "Không thể kết nối trợ lý.");
@@ -204,6 +210,7 @@ export function InboxAssistant({
                     role: "assistant",
                     text: result.answer,
                     sourceIds: result.sourceIds,
+                    confluenceCitations: result.confluenceCitations,
                     mode: result.mode,
                   },
                 ],
@@ -299,7 +306,7 @@ export function InboxAssistant({
               Một câu trả lời.
             </h3>
             <p>
-              Tìm lại thông tin, xem lại tác vụ Jira và biết điều gì cần chú ý. Tin nhắn liên quan sẽ được mở ngay bên cạnh.
+              Tìm lại thông tin, tra cứu tài liệu Confluence, xem tác vụ Jira và biết điều gì cần chú ý. Tin nhắn liên quan sẽ được mở ngay bên cạnh.
             </p>
             <div className="ai-suggestions">
               {[
@@ -341,6 +348,27 @@ export function InboxAssistant({
                     </button>
                   ) : null;
                 })}
+              </div>
+            )}
+            {!!turn.confluenceCitations?.length && (
+              <div className="ai-sources ai-confluence-sources">
+                <span>Tài liệu Confluence liên quan</span>
+                {turn.confluenceCitations.map((doc) => (
+                  <a
+                    key={doc.id}
+                    href={doc.url}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="ai-confluence-card"
+                  >
+                    <AppIcon app={{ id: "confluence", name: "Confluence Cloud", logo: "/brands/confluence.svg" }} />
+                    <span>
+                      <strong>{doc.title}</strong>
+                      <small>{[doc.space, doc.excerpt].filter(Boolean).join(" · ")}</small>
+                    </span>
+                    <ArrowUpRight size={14} />
+                  </a>
+                ))}
               </div>
             )}
           </div>

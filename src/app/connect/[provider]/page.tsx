@@ -41,14 +41,14 @@ export default async function ProviderPage({ params, searchParams }: {
           <AppIcon app={{ id: provider.channels[0], name: provider.label, logo: provider.logo }} />
         </span>
         <h1>Kết nối {provider.label}</h1>
-        <p>{showJiraGuide ? "Đồng bộ issue và bình luận bạn có quyền xem." : id === "outlook" && microsoftPersonalOnly() ? "Tài khoản Microsoft cá nhân" : provider.account}</p>
+        <p>{showJiraGuide ? "Đồng bộ issue Jira, bình luận và trang Confluence bạn có quyền xem." : id === "outlook" && microsoftPersonalOnly() ? "Tài khoản Microsoft cá nhân" : provider.account}</p>
       </div>
 
       <>
           {showJiraGuide ? (
             <div className="provider-note" role={reason === "jira_workspace" ? "alert" : undefined}>
-              <h2>{reason === "jira_workspace" ? "Chưa có workspace Jira để kết nối" : "Cần quyền truy cập một workspace Jira"}</h2>
-              <p>Chọn tài khoản Atlassian mở được Jira tại địa chỉ <strong>*.atlassian.net</strong>.</p>
+              <h2>{reason === "jira_workspace" ? "Chưa có workspace Jira / Confluence để kết nối" : "Cần quyền truy cập một workspace Atlassian"}</h2>
+              <p>Chọn tài khoản Atlassian mở được Jira hoặc Confluence tại địa chỉ <strong>*.atlassian.net</strong>. Một lần cấp quyền duy nhất sẽ tự động kết nối cả Jira Cloud và Confluence Cloud nếu site của bạn có bật cả hai.</p>
               <p>Nếu Atlassian báo <strong>Access denied</strong>, hãy quay lại và dùng tài khoản đã có quyền, nhờ quản trị viên mời bạn hoặc tạo workspace Free.</p>
               <div className="provider-note-actions">
                 <a className="text-button" href="https://home.atlassian.com/" target="_blank" rel="noreferrer">Mở Atlassian Home <ArrowUpRight size={14} /></a>

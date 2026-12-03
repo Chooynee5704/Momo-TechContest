@@ -131,7 +131,7 @@ export function Workspace({
   const messages: Message[] = inboxData.messages.map((message) => ({
     ...message,
     appId: message.appId,
-    channel: (Object.hasOwn(channels, message.appId) ? message.appId : message.appId === "gmail" ? "Email" : message.appId === "outlook" ? "Outlook" : message.appId === "slack" ? "Slack" : message.appId === "jira" ? "Jira" : "Teams") as Channel,
+    channel: (Object.hasOwn(channels, message.appId) ? message.appId : message.appId === "gmail" ? "Email" : message.appId === "outlook" ? "Outlook" : message.appId === "slack" ? "Slack" : message.appId === "jira" || message.appId === "confluence" ? "Jira" : "Teams") as Channel,
   }));
   const firstName = accountName.split(/\s+/).at(-1);
   const initials = accountName.split(/\s+/).slice(-2).map((word) => word[0]).join("").toLocaleUpperCase("vi");

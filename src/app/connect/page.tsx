@@ -30,7 +30,7 @@ export default async function ConnectPage({ searchParams }: { searchParams: Prom
   const reconnectNeeded: ProviderId[] = [];
   for (const state of Object.values(syncStates)) {
     if (!state.needsReconnect) continue;
-    if (state.channel === "jira") {
+    if (state.channel === "jira" || state.channel === "confluence") {
       if (!reconnectNeeded.includes("atlassian")) reconnectNeeded.push("atlassian");
     } else if (isProvider(state.channel)) {
       reconnectNeeded.push(state.channel);

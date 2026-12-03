@@ -1,7 +1,7 @@
 import { appDb } from "@/lib/db";
 import { providerConfig, type OAuthProviderId } from "@/lib/provider-oauth";
 import { decryptSecret, encryptSecret } from "./crypto";
-import { clearRevokedJiraGrant, markAccountNeedsReconnect, updateAccountTokens, upsertConnectedAccount } from "./store";
+import { clearRevokedJiraGrant, getConnectedAccount, markAccountNeedsReconnect, updateAccountTokens, upsertConnectedAccount } from "./store";
 import type { ChannelId, ConnectedAccount } from "./types";
 
 export class ReconnectRequiredError extends Error {
@@ -111,10 +111,18 @@ export async function ensureFreshAccessToken(
   }
 
   if (!response.ok) {
-    if (account.channel === "jira") {
+    if (account.channel === "jira" || account.channel === "confluence") {
       const error = await response.json().catch(() => null) as { error?: string } | null;
       if (error?.error !== "invalid_grant") throw new Error(`Atlassian OAuth lỗi HTTP ${response.status}`);
-      await clearRevokedJiraGrant(account);
+      if (account.channel === "jira") {
+        await clearRevokedJiraGrant(account);
+        const sibling = await getConnectedAccount(account.userId, "confluence");
+        if (sibling) await markAccountNeedsReconnect(sibling.id, true);
+      } else {
+        await markAccountNeedsReconnect(account.id, true);
+        const sibling = await getConnectedAccount(account.userId, "jira");
+        if (sibling) await clearRevokedJiraGrant(sibling);
+      }
     } else {
       await markAccountNeedsReconnect(account.id, true);
     }
@@ -127,7 +135,7 @@ export async function ensureFreshAccessToken(
     expires_in?: number;
   };
   if (typeof fresh.access_token !== "string" || !fresh.access_token) {
-    if (account.channel === "jira") throw new Error("Atlassian không trả access token.");
+    if (account.channel === "jira" || account.channel === "confluence") throw new Error("Atlassian không trả access token.");
     await markAccountNeedsReconnect(account.id, true);
     throw new ReconnectRequiredError();
   }
@@ -141,6 +149,20 @@ export async function ensureFreshAccessToken(
       : null;
 
   await updateAccountTokens(account.id, nextAccessEnc, nextRefreshEnc, expiresAt);
+
+  // Atlassian rotates refresh tokens across the shared Jira + Confluence OAuth grant
+  if (account.channel === "jira" || account.channel === "confluence") {
+    const siblingChannel: ChannelId = account.channel === "jira" ? "confluence" : "jira";
+    const sibling = await getConnectedAccount(account.userId, siblingChannel);
+    if (sibling) {
+      const siblingAccessEnc = encryptSecret(fresh.access_token, tokenAad(account.userId, siblingChannel, "access"));
+      const siblingRefreshEnc =
+        typeof fresh.refresh_token === "string" && fresh.refresh_token
+          ? encryptSecret(fresh.refresh_token, tokenAad(account.userId, siblingChannel, "refresh"))
+          : null;
+      await updateAccountTokens(sibling.id, siblingAccessEnc, siblingRefreshEnc, expiresAt);
+    }
+  }
 
   return fresh.access_token;
 }

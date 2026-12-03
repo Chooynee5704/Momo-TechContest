@@ -1,9 +1,10 @@
+import type { ConfluenceCitation } from "./connectors/types";
 import { streamLines } from "./stream-lines";
 import { requestGemini, type GeminiChunk } from "./gemini";
 
 export type InboxStreamEvent =
   | { type: "delta"; text: string }
-  | { type: "done"; sourceIds: string[] }
+  | { type: "done"; sourceIds: string[]; confluenceCitations?: ConfluenceCitation[] }
   | { type: "error"; message: string };
 
 const sourceMarker = "\n[[LIFE_AI_SOURCES]]";
@@ -20,7 +21,11 @@ async function* geminiChunks(body: ReadableStream<Uint8Array>) {
   if (data.length) yield JSON.parse(data.join("\n")) as GeminiChunk;
 }
 
-async function* inboxEvents(body: ReadableStream<Uint8Array>, validIds: Set<string>): AsyncGenerator<InboxStreamEvent> {
+async function* inboxEvents(
+  body: ReadableStream<Uint8Array>,
+  validIds: Set<string>,
+  confluenceCitations?: ConfluenceCitation[],
+): AsyncGenerator<InboxStreamEvent> {
   let pending = "";
   let readingSources = false;
   let hasAnswer = false;
@@ -66,16 +71,21 @@ async function* inboxEvents(body: ReadableStream<Uint8Array>, validIds: Set<stri
   const sourceIds = readingSources
     ? [...new Set(pending.trim().split(/\s*,\s*/).filter(id => validIds.has(id)))]
     : [];
-  yield { type: "done", sourceIds };
+  yield {
+    type: "done",
+    sourceIds,
+    ...(confluenceCitations?.length ? { confluenceCitations } : {}),
+  };
 }
 
 export async function streamGeminiInbox({
-  key, input, instructions, sourceIds, signal, errorMessage,
+  key, input, instructions, sourceIds, confluenceCitations, signal, errorMessage,
 }: {
   key: string;
   input: string;
   instructions: string;
   sourceIds: string[];
+  confluenceCitations?: ConfluenceCitation[];
   signal: AbortSignal;
   errorMessage: string;
 }) {
@@ -96,7 +106,7 @@ Thay id1,id2 bằng danh sách ID tin nhắn thực sự hỗ trợ câu trả l
     throw new Error(`Gemini returned HTTP ${response.status}`);
   }
 
-  const events = inboxEvents(response.body, new Set(sourceIds));
+  const events = inboxEvents(response.body, new Set(sourceIds), confluenceCitations);
   const encoder = new TextEncoder();
   const encode = (event: InboxStreamEvent) => encoder.encode(JSON.stringify(event) + "\n");
   const stream = new ReadableStream<Uint8Array>({

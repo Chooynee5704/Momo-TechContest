@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import { isProvider } from "@/app/connect/providers";
 import { consumeProviderAttempt, getUser } from "@/lib/accounts";
 import { encryptSecret } from "@/lib/connectors/crypto";
-import { replaceOAuthAccount } from "@/lib/connectors/store";
+import { deleteConnectedAccount, replaceOAuthAccount } from "@/lib/connectors/store";
 import { tokenAad } from "@/lib/connectors/token-manager";
 import {
   fetchAtlassianResources,
@@ -54,16 +54,58 @@ export async function GET(request: Request, { params }: { params: Promise<{ prov
 
     if (config.id === "atlassian") {
       const resources = await fetchAtlassianResources(grant.access_token);
-      const jiraSites = resources.filter(resource => resource.scopes?.includes("read:jira-work"));
-      const primary = jiraSites[0];
-      if (!primary) return returnTo(jiraWorkspaceHelp);
-      const channel = "jira";
-      await replaceOAuthAccount({
-        userId: user.id, channel, externalAccountId: primary.name || primary.url, expiresAt,
-        accessTokenEnc: encryptSecret(grant.access_token, tokenAad(user.id, channel, "access"), config.key),
-        refreshTokenEnc: grant.refresh_token ? encryptSecret(grant.refresh_token, tokenAad(user.id, channel, "refresh"), config.key) : null,
-        metaJson: JSON.stringify({ oauthClientId: config.clientId, cloudId: primary.id, siteUrl: primary.url, siteName: primary.name, scopes: primary.scopes }),
-      });
+      const jiraSite = resources.find(resource => resource.scopes?.includes("read:jira-work"));
+      const confluenceSite = resources.find(resource =>
+        resource.scopes?.some(scope => scope === "read:confluence-content.all" || scope === "search:confluence"),
+      );
+      if (!jiraSite && !confluenceSite) return returnTo(jiraWorkspaceHelp);
+
+      if (jiraSite) {
+        await replaceOAuthAccount({
+          userId: user.id,
+          channel: "jira",
+          externalAccountId: jiraSite.name || jiraSite.url,
+          expiresAt,
+          accessTokenEnc: encryptSecret(grant.access_token, tokenAad(user.id, "jira", "access"), config.key),
+          refreshTokenEnc: grant.refresh_token
+            ? encryptSecret(grant.refresh_token, tokenAad(user.id, "jira", "refresh"), config.key)
+            : null,
+          metaJson: JSON.stringify({
+            oauthClientId: config.clientId,
+            cloudId: jiraSite.id,
+            siteUrl: jiraSite.url,
+            siteName: jiraSite.name,
+            scopes: jiraSite.scopes,
+          }),
+          needsReconnect: false,
+        });
+      } else {
+        await deleteConnectedAccount(user.id, "jira");
+      }
+
+      if (confluenceSite) {
+        await replaceOAuthAccount({
+          userId: user.id,
+          channel: "confluence",
+          externalAccountId: confluenceSite.name || confluenceSite.url,
+          expiresAt,
+          accessTokenEnc: encryptSecret(grant.access_token, tokenAad(user.id, "confluence", "access"), config.key),
+          refreshTokenEnc: grant.refresh_token
+            ? encryptSecret(grant.refresh_token, tokenAad(user.id, "confluence", "refresh"), config.key)
+            : null,
+          metaJson: JSON.stringify({
+            oauthClientId: config.clientId,
+            cloudId: confluenceSite.id,
+            siteUrl: confluenceSite.url,
+            siteName: confluenceSite.name,
+            scopes: confluenceSite.scopes,
+          }),
+          needsReconnect: false,
+        });
+      } else {
+        await deleteConnectedAccount(user.id, "confluence");
+      }
+
       return returnTo("/connect?outcome=connected");
     }
 

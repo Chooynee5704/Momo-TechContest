@@ -35,7 +35,7 @@ export function MessageDetail({
     message.layout ??
     (["gmail", "email", "outlook"].includes(app.id.toLowerCase())
       ? "email"
-      : app.id.toLowerCase() === "jira"
+      : app.id.toLowerCase() === "jira" || app.id.toLowerCase() === "confluence"
         ? "work-item"
         : "chat");
 

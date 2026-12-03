@@ -4,6 +4,8 @@ const appLogos: Record<string, string> = {
   gmail: "/brands/gmail.svg", email: "/brands/gmail.svg", slack: "/brands/slack.svg",
   teams: "/brands/teams.svg", outlook: "/brands/outlook.svg",
   jira: "/brands/jira.svg", "jira cloud": "/brands/jira.svg",
+  confluence: "/brands/confluence.svg", "confluence cloud": "/brands/confluence.svg",
+  "jira & confluence": "/brands/jira.svg", "jira & confluence cloud": "/brands/jira.svg",
   atlassian: "/brands/jira.svg",
 };
 export function AppIcon({ app }: { app: InboxApp }) {

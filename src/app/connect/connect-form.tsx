@@ -67,7 +67,7 @@ export function ConnectForm({
                         <span className="connect-channel-text">
                           <strong>{provider.label}</strong>
                           {id === "atlassian" && !isConnected && !unavailable[id] && (
-                            <small>Cần quyền truy cập một workspace Jira</small>
+                            <small>Cần quyền truy cập workspace Jira hoặc Confluence</small>
                           )}
                         </span>
                         {needsReconnect ? (
