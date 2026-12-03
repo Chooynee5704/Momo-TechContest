@@ -454,7 +454,7 @@ dialog textarea { resize: vertical; }
 .ai-confluence-sources { margin-top: 10px; }
 .ai-confluence-card { display: flex; align-items: center; gap: 9px; padding: 10px 0; border-bottom: 1px solid var(--line-dim); color: inherit; text-decoration: none; }
 .ai-confluence-card:last-child { border-bottom: 0; }
-.ai-confluence-card > span { flex: 1; min-width: 0; font-size: 11px; }
+.ai-confluence-card > span:nth-child(2) { flex: 1; min-width: 0; font-size: 11px; }
 .ai-confluence-card strong { display: block; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .ai-confluence-card small { display: block; color: var(--muted); font-size: 10px; margin-top: 3px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .jira-suggestions-banner { margin-bottom: 20px; padding: 18px 20px; border: 1px solid #c8dafa; border-radius: 14px; background: #f4f8ff; }

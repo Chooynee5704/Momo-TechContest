@@ -1,19 +1,22 @@
-# Life inbox — Giới thiệu sản phẩm & Giải pháp (Introduction)
+# Life inbox — Giới thiệu sản phẩm & Hướng dẫn sử dụng (Introduction & User Guide)
 
 > **“Mọi tin nhắn. Một câu trả lời.”**  
-> **Life inbox** là trợ lý không gian làm việc cá nhân hợp nhất tin nhắn, công việc và tài liệu từ các nền tảng giao tiếp chính thức vào **một hộp thư duy nhất**, kết hợp **Life AI** trích dẫn nguồn gốc và quản lý tác vụ theo nguyên tắc **Human-in-the-loop**.
+> **Life inbox** là trợ lý không gian làm việc cá nhân hợp nhất tin nhắn, đầu việc và tài liệu từ các nền tảng giao tiếp chính thức vào **một hộp thư duy nhất**, kết hợp **Life AI (Gemini streaming / OpenAI)** trích dẫn nguồn gốc, **soạn lịch AI 14 ngày** và quản lý tác vụ theo nguyên tắc **Human-in-the-loop**.
+>
+> - **Trải nghiệm trực tiếp (Live HTTPS):** https://lifeinbox.gdev.id.vn
+> - **Bản hướng dẫn nhanh 1 trang A4:** [PDF (1 trang A4)](./Life-inbox-Huong-dan-su-dung-A4.pdf) · [Word (.docx)](./Life-inbox-Huong-dan-su-dung-A4.docx)
 
 ---
 
 ## 1. Bối cảnh & Bài toán (Problem Statement)
 
-Người đi làm và nhóm dự án hiện đại phải xử lý thông tin phân tán trên quá nhiều ứng dụng cùng lúc: **Gmail / Outlook** cho đối tác, **Slack / Microsoft Teams** cho công việc nội bộ, **Jira / Confluence** cho đầu việc và tài liệu, **Telegram** cho trao đổi nhanh, và **Zalo Bot / Messenger Page** cho khách hàng.
+Người đi làm và nhóm dự án hiện đại phải xử lý thông tin phân tán trên nhiều ứng dụng cùng lúc: **Gmail / Outlook** cho đối tác, **Slack / Microsoft Teams** cho công việc nội bộ, và **Jira Cloud / Confluence Cloud** cho đầu việc & tài liệu.
 
 Sự phân mảnh này tạo ra 4 điểm nghẽn nghiêm trọng:
-1. **Đứt mạch tập trung (Context Switching):** Liên tục chuyển qua lại giữa 5–7 ứng dụng chỉ để kiểm tra xem có việc gì gấp không.
-2. **Bỏ sót thông tin & trùng lịch hẹn:** Deadline từ Jira, lịch hẹn từ Messenger/Telegram và yêu cầu trong Email nằm rời rạc, rất dễ quên xử lý hoặc nhận trùng khung giờ.
-3. **Mất thời gian tra cứu ngữ cảnh:** Khi cần nhớ lại *“Ai hẹn mấy giờ?”*, *“Issue này đang kẹt ở đâu?”* hay *“Tài liệu quy trình nằm ở trang nào?”*, người dùng phải tìm thủ công trên từng nền tảng.
-4. **Rủi ro quyền riêng tư & bảo mật tài khoản:** Nhiều công cụ gom tin nhắn hiện nay dùng giải pháp giả lập web trái phép (dễ bị khóa tài khoản) hoặc đẩy toàn bộ dữ liệu nhạy cảm lên AI mà không cho người dùng kiểm soát.
+1. **Đứt mạch tập trung (Context Switching):** Liên tục chuyển qua lại giữa 5–6 ứng dụng chỉ để kiểm tra xem có việc gì gấp không.
+2. **Bỏ sót thông tin & trùng lịch hẹn:** Deadline từ Jira, yêu cầu qua Email và lịch hẹn trên Slack/Teams nằm rời rạc, rất dễ quên xử lý hoặc nhận trùng khung giờ.
+3. **Mất thời gian tra cứu ngữ cảnh:** Khi cần nhớ lại *“Linh hẹn mấy giờ?”*, *“Issue này đang kẹt ở đâu?”* hay *“Tài liệu quy trình bàn giao nằm ở trang Confluence nào?”*, người dùng phải tự tìm thủ công trên từng nền tảng.
+4. **Rủi ro quyền riêng tư & bảo mật tài khoản:** Nhiều công cụ gom tin nhắn đẩy toàn bộ dữ liệu nhạy cảm lên AI mà không có cơ chế kiểm soát theo từng kênh, hoặc dùng thư viện giả lập web không chính thức dễ gây khóa tài khoản.
 
 ---
 
@@ -21,54 +24,76 @@ Sự phân mảnh này tạo ra 4 điểm nghẽn nghiêm trọng:
 
 **Life inbox** giải quyết bài toán trên bằng một **Unified Inbox + AI Workspace** xây dựng trên 3 trụ cột cốt lõi:
 
-### 2.1. Chỉ kết nối qua API chính thức (Official API Only)
-Life inbox kết nối **9+ nguồn dữ liệu thật** chia làm 3 nhóm minh bạch ngay trên giao diện:
-- **Hộp thư cá nhân thật:** Gmail, Outlook (cá nhân & công ty), Microsoft Teams (tài khoản công ty/trường học), Telegram (MTProto).
-- **Công cụ làm việc:** Slack Workspace, Jira Cloud, Confluence Cloud *(chỉ thấy những gì người dùng có quyền xem)*.
-- **Kênh doanh nghiệp:** Zalo Bot / Zalo OA và Messenger (Facebook Page cho người bán hàng online).  
-*(Không sử dụng thư viện giả lập Zalo cá nhân, Messenger cá nhân hay WhatsApp Web — không đánh đổi an toàn tài khoản người dùng lấy tính năng.)*
+### 2.1. Chỉ kết nối qua OAuth 2.0 chính thức (Official API Only)
+Life inbox kết nối trực tiếp các nền tảng qua OAuth 2.0 chuẩn, chia làm 2 nhóm rõ ràng ngay trên màn hình `/connect`:
+- **Email:** **Gmail** (Google OAuth 2.0 + PKCE), **Outlook** (Microsoft Entra `Mail.Read` cho cả tài khoản cá nhân lẫn tổ chức), và **Microsoft Teams** (`Chat.Read`, tự động hiển thị khi dùng ứng dụng Microsoft tổ chức/trường học).
+- **Công việc:** **Slack** (OAuth v2 user token / PKCE) và **Jira & Confluence Cloud** (Atlassian OAuth 2.0 3LO — một lần cấp quyền duy nhất kết nối cả Jira lẫn Confluence nếu site hỗ trợ, chỉ đọc nội dung người dùng có quyền xem).
+
+![Màn hình kết nối kênh trên Life inbox](./images/01-connect-channels.png)
 
 ### 2.2. Lấy con người làm trung tâm (Human-in-the-loop & Read-only)
 - Toàn bộ kết nối hoạt động ở chế độ **chỉ đọc (Read-only)**.
-- Life inbox hỗ trợ **gợi ý tác vụ Deadline từ Jira** và **soạn bản nháp phản hồi**, nhưng mọi hành động đều cần người dùng xác nhận — không tự ý gửi tin nhắn và không ghi ngược trạng thái ra hệ thống gốc.
+- Life inbox hỗ trợ **trích xuất tác vụ từ hộp thư bằng AI**, **gợi ý Deadline một chiều từ Jira**, **soạn bản nháp trả lời Email bằng AI** và **soạn lịch làm việc 14 ngày**, nhưng mọi hành động đều cần người dùng xem lại và bấm xác nhận — **không tự gửi tin nhắn** và **không ghi ngược trạng thái** về ứng dụng gốc.
 
-### 2.3. AI trích dẫn nguồn & kiểm soát quyền riêng tư (Source-grounded AI)
-- Mọi câu trả lời của **Life AI** đều đi kèm **thẻ trích dẫn tin nhắn gốc** (bấm vào tự động cuộn và đánh dấu đúng dòng tin nhắn bên cạnh) và **thẻ trích dẫn tài liệu Confluence** (kèm link mở trực tiếp).
-- Nút **Quyền AI** ngay trên hộp thư cho phép người dùng **bật/tắt quyền đọc của Life AI theo từng kênh**, bảo vệ dữ liệu nhạy cảm của doanh nghiệp.
+### 2.3. AI trích dẫn nguồn & Quyền AI theo từng kênh (Source-grounded AI)
+- Nút **Quyền AI** ngay trên hộp thư cho phép người dùng **bật/tắt quyền đọc của Gemini/OpenAI theo từng kênh** (mặc định tắt để bảo vệ quyền riêng tư; người dùng chủ động bật kênh muốn cho AI đọc).
+- Mọi câu trả lời của **Life AI** (streaming Markdown mượt mà) đều đính kèm **thẻ trích dẫn tin nhắn gốc** (bấm vào tự cuộn & đánh dấu đúng dòng tin nhắn bên cạnh) và **thẻ trích dẫn tài liệu Confluence** (mở thẳng trang gốc).
 
 ---
 
-## 3. Tính năng nổi bật (Key Features)
+## 3. Hướng dẫn sử dụng giao diện mới (User Guide)
 
-### 3.1. Tóm tắt đầu ngày & Hộp thư hợp nhất (Unified Inbox)
-- Màn hình mở đầu hiển thị số tin chưa đọc và hộp thoại **Tóm tắt hôm nay** giúp nắm nhanh các tin quan trọng từ mọi kênh.
-- Hỗ trợ **3 bố cục hiển thị tự nhiên** theo từng loại dữ liệu:
-  - `email` (Gmail, Outlook): tiêu đề, người gửi, nội dung thư đầy đủ và link mở gốc.
-  - `chat` (Slack, Teams, Telegram, Zalo Bot, Messenger Page): luồng hội thoại hai chiều, tự làm sạch cú pháp HTML/mrkdwn.
-  - `work-item` (Jira Cloud, Confluence Cloud): thẻ trạng thái, độ ưu tiên, hạn hoàn thành (`duedate`), danh sách bình luận (giải mã từ định dạng ADF) và nút tạo tác vụ nhanh.
-- Lọc nhanh theo trạng thái (*Tất cả / Chưa đọc / Đã đọc*), theo từng ứng dụng, tìm kiếm tức thì bằng `Ctrl + K` / `Cmd + K`, và chuyển đổi linh hoạt giữa **Tin nhắn thật ↔ Dữ liệu mẫu** (không bao giờ trộn hai nguồn).
+### Bước 1: Đăng ký / Đăng nhập & Kết nối kênh
+1. Mở https://lifeinbox.gdev.id.vn → vào `/register` nhập tên, email và mật khẩu (tối thiểu 8 ký tự) hoặc đăng nhập tại `/login`.
+2. Tại `/connect`, chọn từng kênh để cấp quyền chỉ đọc:
+   - **Gmail / Outlook / Slack:** Đăng nhập tài khoản của bạn và bấm cho phép quyền đọc.
+   - **Jira & Confluence Cloud:** Bấm **Tiếp tục đến Atlassian**, chọn site `*.atlassian.net` và chấp nhận quyền đọc Jira + Confluence. Life inbox sẽ tự động kết nối cả Jira Cloud và Confluence Cloud (nếu site có bật) trong cùng một lần cấp quyền.
+3. Bấm **Vào hộp thư** để mở không gian làm việc.
 
-### 3.2. Trợ lý Life AI tích hợp tra cứu Confluence
-- Đặt song song theo bố cục 2 cột bằng nhau cạnh Hộp thư hợp nhất trên desktop.
-- Hiểu câu hỏi tiếng Việt tự nhiên (tóm tắt ngày mới, hỏi giờ hẹn, lọc tin chưa đọc, tra cứu tài liệu quy trình).
-- Tự động gọi tìm kiếm **Confluence CQL** (top 3 trang phù hợp nhất) khi người dùng hỏi về tài liệu, trả về thẻ trích dẫn có link gốc.
-- Lưu lịch sử tối đa 30 phiên chat trên trình duyệt theo từng tài khoản; hỗ trợ **OpenAI Responses API** (`gpt-4.1-mini` mặc định) và tự động chạy chế độ tra cứu cục bộ khi chưa cấu hình API key.
+---
 
-### 3.3. Tính năng Lên lịch & Không gian Tác vụ thông minh (Smart Scheduling & Task Workspace)
-- **Phân loại lịch trình chuẩn giờ Việt Nam (UTC+7):**
-  - **Lịch hẹn (`appointment`):** Tự động **phát hiện trùng lịch xuyên kênh** khi hai lịch hẹn mở nằm trong khoảng cách dưới 30 phút (ví dụ hẹn ăn trên Messenger lúc `17:00` và trên Zalo lúc `16:45` cùng ngày), gắn nhãn cảnh báo **Trùng lịch** nổi bật.
-  - **Hạn hoàn thành (`deadline`):** Tự động theo dõi đếm ngược, cảnh báo **Sắp đến hạn** (trong vòng 24 giờ) hoặc **Quá hạn**, đồng thời hiển thị số lượng deadline ngay trên thanh điều hướng **Tác vụ**.
-- **Nguyên tắc thời gian an toàn:** Chỉ kích hoạt cảnh báo khi có đầy đủ ngày, giờ và múi giờ chuẩn ISO (không tự suy đoán ngày từ chuỗi giờ mơ hồ như *"17:00"* hay *"Hôm nay"*).
-- **Lên lịch linh hoạt từ 3 nguồn:**
-  1. **Tạo từ tin nhắn:** Bấm *Tạo tác vụ* ngay khi đọc tin nhắn, tự động đính kèm **Tin nhắn nguồn (Evidence)** để xem lại ngữ cảnh bất cứ lúc nào.
-  2. **Gợi ý một chiều từ Jira Cloud:** Tự động đề xuất tạo tác vụ *Deadline* từ trường `duedate` của issue được giao (quy đổi sang `17:00 UTC+7`) và gợi ý hoàn thành khi issue chuyển `Done` — người dùng bấm xác nhận từng mục, không ghi ngược về Jira.
-  3. **Thêm lịch thủ công:** Form *Thêm tác vụ* cho phép chọn loại thời gian (*Hạn hoàn thành* / *Lịch hẹn*) và chọn ngày giờ bằng bộ chọn `datetime-local` theo giờ Việt Nam.
-- **Tự động xếp ưu tiên & Duyệt bản nháp:** Danh sách tự động đẩy việc theo thứ tự **Trùng lịch → Quá hạn / Sắp đến hạn → Thời gian gần nhất**, tích hợp khung **Bản nháp phản hồi** cho phép sửa và bấm *Duyệt và hoàn thành*.
+### Bước 2: Hộp thư hợp nhất & Trợ lý Life AI (Màn hình chính)
 
-### 3.4. Kiến trúc đồng bộ ổn định & Thống kê nhịp tin nhắn
-- **Kiến trúc Connector thống nhất:** Mọi kênh ghi về chung một bảng `messages` (khóa duy nhất chống trùng khi đồng bộ lại hoặc webhook gửi lặp).
-- **Đồng bộ tăng dần & cô lập lỗi:** Mỗi kênh lưu con trỏ riêng (`historyId`, `deltaLink`, `ts`...) và chạy độc lập qua `Promise.allSettled` — một kênh lỗi không bao giờ làm gián đoạn các kênh khác.
-- **Bảo mật cấp hệ thống:** Mật khẩu băm bằng `scrypt`, session cookie `HttpOnly`, toàn bộ OAuth token & phiên được mã hóa **AES-256-GCM** gắn AAD; webhook xác minh chữ ký bằng `timingSafeEqual` / HMAC SHA-256; tự động refresh token khi còn `< 60 giây` và hiển thị nhãn **Cần kết nối lại** khi token hết hạn.
+![Hộp thư hợp nhất và Trợ lý Life AI có chú thích](./images/02-inbox-life-ai.png)
+
+- **① Điều hướng & Tìm kiếm (`Ctrl + K` / `Cmd + K`):** Thanh bên trái chuyển nhanh giữa *Hộp thư*, *Thống kê*, *Tác vụ*, *Kênh*, xem *Thông báo* chưa đọc và mở hộp thoại tìm nhanh mọi tin nhắn/tác vụ.
+- **② Quyền AI theo kênh & Làm mới:**
+  - Bấm **Làm mới** để đồng bộ ngay tin mới từ các kênh đã kết nối.
+  - Bấm **Quyền AI** để bật/tắt quyền gửi nội dung sang Gemini hoặc OpenAI cho từng ứng dụng (Gmail, Slack, Jira Cloud, Confluence Cloud…).
+- **③ Bộ lọc đa kênh & 3 bố cục gốc:** Lọc theo *Tất cả / Chưa đọc / Đã đọc*, tìm kiếm theo từ khóa và lọc theo từng ứng dụng. Khi mở chi tiết:
+  - `email` (Gmail, Outlook): hiển thị đầy đủ nội dung thư kèm khung **Soạn bản nháp trả lời bằng AI** (có thể nhập ý chính để AI viết lại, chỉnh sửa và sao chép).
+  - `chat` (Slack, Teams): hiển thị luồng hội thoại hai chiều, tự làm sạch cú pháp HTML/mrkdwn.
+  - `work-item` (Jira Cloud, Confluence Cloud): hiển thị mã issue/space, trạng thái, độ ưu tiên, hạn hoàn thành (`duedate`), danh sách bình luận (giải mã ADF) và nút tạo tác vụ nhanh.
+- **④ Trợ lý Life AI (Gemini streaming) & Tra cứu Confluence:**
+  - Đặt câu hỏi tiếng Việt tự nhiên (ví dụ: *“Tóm tắt hộp thư hôm nay”*, *“Tìm tài liệu quy trình bàn giao Confluence và lịch hẹn với Linh?”*).
+  - Khi người dùng hỏi về tài liệu/quy trình và đã bật quyền AI cho Confluence, Life AI tự động truy vấn **Confluence CQL** (top 3 trang phù hợp nhất) để tổng hợp câu trả lời Markdown kèm thẻ mở trực tiếp trang tài liệu.
+  - Bấm vào thẻ trong mục **Tin nhắn liên quan** để hộp thư bên trái tự động cuộn và làm nổi bật đúng tin nhắn gốc.
+
+---
+
+### Bước 3: Trích xuất tác vụ AI, Soạn lịch 14 ngày & Phát hiện trùng lịch
+
+![Quản lý Tác vụ, Gợi ý Jira và Phát hiện trùng lịch](./images/03-tasks-smart-schedule.png)
+
+- **⑤ Cảnh báo Trùng lịch & Quá hạn (UTC+7):**
+  - Tự động phát hiện **Trùng lịch** khi hai lịch hẹn (`appointment`) xuyên kênh cách nhau dưới 30 phút (ví dụ 16:30 và 16:45 cùng ngày).
+  - Tự động gắn cảnh báo **Sắp đến hạn** (≤ 24 giờ) hoặc **Quá hạn** cho các `deadline`, đẩy lên đầu danh sách và hiển thị bộ đếm ngay trên tab **Tác vụ**.
+- **⑥ Bộ công cụ AI mới trên thanh Tác vụ:**
+  - **Tạo tác vụ từ hộp thư:** Life AI (Gemini) đọc các tin nhắn chưa quét từ những kênh đã bật *Quyền AI*, tự động trích xuất công việc cần làm & lịch hẹn kèm ước lượng thời lượng (`15–180 phút`) mà không bịa ngày/giờ.
+  - **Soạn lịch:** Mở bộ lập lịch thông minh 14 ngày tới — chọn khung giờ làm việc hằng ngày (mặc định `08:00–18:00`, giờ Việt Nam), để Life AI phân tích độ ưu tiên & thời lượng rồi đề xuất khung giờ làm việc vào các khoảng trống quanh lịch hẹn cố định.
+  - **+ Thêm tác vụ:** Tạo thủ công *Hạn hoàn thành* hoặc *Lịch hẹn* theo giờ Việt Nam (UTC+7).
+- **⑦ Tin nhắn nguồn, Gợi ý Jira 1 chiều & Duyệt bản nháp:**
+  - Khung **Gợi ý từ Jira** phía trên tự đề xuất tạo Deadline từ `duedate` của issue được giao hoặc đánh dấu hoàn thành khi issue chuyển `Done` (đồng bộ một chiều, không ghi ngược về Jira).
+  - Chi tiết tác vụ đính kèm trực tiếp **Tin nhắn nguồn** và khung **Bản nháp phản hồi** để người dùng xem lại, chỉnh sửa và bấm **Duyệt và hoàn thành**.
+
+![Hộp thoại Soạn lịch AI 14 ngày](./images/04-ai-schedule-planner.png)
+
+---
+
+### Bước 4: Thống kê, Quản lý Kênh & Trang minh bạch
+- **Thống kê (`Nhịp tin nhắn`):** Xem tổng số tin nhắn đã đồng bộ, biểu đồ phân bổ theo ứng dụng, lọc tin chưa đọc và soạn bản nháp email trực tiếp.
+- **Kênh (`/connect` & tab `Kênh`):** Xem trạng thái kết nối từng kênh, cảnh báo **Cần kết nối lại** nếu OAuth token hết hạn, hoặc ngắt kết nối (xóa sạch token và tin nhắn đồng bộ của kênh đó).
+- **Minh bạch sản phẩm:** Truy cập `/about` (giới thiệu tính năng) và `/privacy` (chính sách dữ liệu, cơ chế chỉ đọc và báo cáo quyền riêng tư Atlassian).
 
 ---
 
@@ -76,24 +101,23 @@ Life inbox kết nối **9+ nguồn dữ liệu thật** chia làm 3 nhóm minh 
 
 ```mermaid
 flowchart LR
-    subgraph Sources["9+ Nguồn Kênh Chính Thức"]
+    subgraph Sources["Kênh OAuth 2.0 Chính Thức"]
         G["Gmail / Outlook / Teams\n(OAuth 2.0 + PKCE)"]
-        W["Slack / Jira / Confluence\n(OAuth 2.0 / User Token)"]
-        T["Telegram\n(MTProto GramJS)"]
-        B["Zalo Bot / Messenger Page\n(Signed Webhooks)"]
+        S["Slack Workspace\n(OAuth v2 / PKCE)"]
+        A["Atlassian Cloud\nJira + Confluence (OAuth 3LO)"]
     end
 
     subgraph Core["Life inbox Server (Next.js 16 + Node.js)"]
         C["Unified Connector Layer\n(syncUserChannels · Promise.allSettled)"]
-        SEC["Security & Token Manager\n(AES-256-GCM · Auto-refresh <60s)"]
-        DB[("SQLite (node:sqlite)\nconnected_accounts · messages · sync_state")]
-        AI["Life AI Engine\n(/api/inbox-assistant + Confluence CQL)"]
+        SEC["Security & Token Manager\n(AES-256-GCM · Auto-refresh & Rotation Sync)"]
+        DB[("SQLite (node:sqlite) / Turso (libSQL)\nconnected_accounts · messages · sync_state")]
+        AI["Life AI Engine (Gemini / OpenAI)\nStream Chat · Task Extract · 14-day Schedule · Email Draft"]
     end
 
     subgraph UI["Không gian làm việc (React 19)"]
-        INBOX["Hộp thư hợp nhất\n(email · chat · work-item)"]
-        CHAT["Life AI Panel\n(Trích dẫn nguồn & Quyền AI)"]
-        TASK["Tác vụ & Trùng lịch\n(Deadline · Gợi ý Jira · Bản nháp)"]
+        INBOX["Hộp thư hợp nhất\n(email · chat · work-item · Quyền AI)"]
+        CHAT["Life AI Panel\n(Streaming Markdown · Citations · Confluence)"]
+        TASK["Tác vụ & Soạn lịch AI\n(14-day Planner · Conflict · Jira 1 chiều)"]
         STAT["Thống kê & Quản lý Kênh"]
     end
 
@@ -102,8 +126,9 @@ flowchart LR
     C --> DB
     DB --> INBOX
     DB --> AI
-    W -. "On-demand CQL" .-> AI
+    A -. "On-demand CQL" .-> AI
     AI --> CHAT
+    AI --> TASK
     DB --> TASK
     DB --> STAT
 ```
@@ -112,34 +137,18 @@ flowchart LR
 
 | Lớp hệ thống | Công nghệ |
 |---|---|
-| **Frontend & App Router** | Next.js 16, React 19, TypeScript, Tailwind CSS, Lucide Icons, Be Vietnam Pro |
-| **Lưu trữ & Xác thực** | Node.js Built-in SQLite (`node:sqlite`), `scrypt`, AES-256-GCM, Cookie `HttpOnly` |
-| **Tích hợp kênh** | Google Gmail API, Microsoft Graph (Outlook & Teams), Slack Web/Events API, Atlassian OAuth 2.0 3LO (Jira & Confluence), GramJS (Telegram MTProto), Zalo Bot API, Meta Messenger Platform |
-| **Trợ lý AI** | OpenAI Responses API (`gpt-4.1-mini`) + bộ tra cứu từ khóa cục bộ (fallback) |
+| **Frontend & App Router** | Next.js 16 (Turbopack), React 19, TypeScript, Lucide Icons, `react-markdown`, `remark-gfm`, Be Vietnam Pro |
+| **Lưu trữ & Xác thực** | Dual DB: `node:sqlite` (local / Railway Volume) & Turso `@libsql/client` (cloud); `scrypt`, AES-256-GCM + AAD, Cookie `HttpOnly` |
+| **Tích hợp kênh** | Google Gmail API, Microsoft Graph (Outlook & Teams), Slack Web API, Atlassian OAuth 2.0 3LO (Jira Cloud & Confluence Cloud + Jira Privacy Reporting) |
+| **Trợ lý AI** | Google Gemini API (NDJSON streaming, JSON Schema trích xuất tác vụ, soạn lịch 14 ngày, soạn bản nháp email) + OpenAI Responses API + bộ tra cứu cục bộ (fallback) |
+| **Triển khai & CI/CD** | Docker (`node:22-slim`), Railway + Persistent Volume (`/app/.data`), Custom HTTPS Domain (`lifeinbox.gdev.id.vn`), GitHub Actions Auto-Redeploy |
 
 ---
 
-## 5. Luồng trải nghiệm người dùng (User Flow)
+## 5. Tài liệu kỹ thuật liên quan
 
-1. **Đăng ký / Đăng nhập (`/register`, `/login`):** Tạo tài khoản nhanh không cần xác minh phức tạp trên bản demo local.
-2. **Kết nối kênh (`/connect`):** Chọn từng kênh trong 3 nhóm để cấp quyền chỉ đọc, hoặc vào thẳng hộp thư bằng dữ liệu mẫu.
-3. **Đọc & Hỏi đáp (`/`):** Mở **Tóm tắt hôm nay**, đọc tin theo 3 bố cục gốc trong **Hộp thư hợp nhất**, lọc theo ứng dụng hoặc hỏi **Life AI** và nhảy thẳng tới tin nhắn nguồn / trang Confluence.
-4. **Quản lý công việc (`Tác vụ`):** Xác nhận gợi ý Deadline từ Jira, tạo tác vụ từ tin nhắn, xử lý cảnh báo trùng lịch / sắp đến hạn và duyệt bản nháp phản hồi.
-5. **Giám sát (`Thống kê` & `Kênh`):** Theo dõi phân bổ tin nhắn theo kênh, kiểm tra trạng thái đồng bộ và kết nối lại ngay nếu token hết hạn.
-
----
-
-## 6. Định hướng phát triển (Roadmap)
-
-- **Gửi phản hồi có xác nhận (Actionable Human-in-the-loop):** Cho phép gửi trực tiếp bản nháp đã được người dùng duyệt ra Email, Slack hoặc Teams.
-- **Đồng bộ lịch hai chiều:** Kết nối Google Calendar và Outlook Calendar để tự động kiểm tra khung giờ trống và đặt lịch từ cuộc hội thoại.
-- **Mở rộng đa người dùng & Cloud Deployment:** Hỗ trợ xác minh email, khôi phục mật khẩu, chọn nhiều Atlassian site, và mỗi người dùng quản lý Bot/Fanpage riêng.
-- **Thông báo đẩy thông minh:** Ưu tiên nhắc việc cho các tin khẩn cấp và lịch hẹn sắp trùng trên mobile & desktop.
-
----
-
-## 7. Tài liệu kỹ thuật liên quan
-
-- [CHANNEL_INTEGRATION.md](./CHANNEL_INTEGRATION.md): Chi tiết kiến trúc connector, lược đồ SQLite, danh sách API routes và bảng phân tích rủi ro.
-- [SETUP_GUIDELINE.md](./SETUP_GUIDELINE.md): Guideline cài đặt `.env.local` và kết nối từng kênh (bản chia sẻ an toàn, không chứa secret).
-- [ENV_SETUP.md](./ENV_SETUP.md): Chi tiết từng bước đăng ký ứng dụng trên Google Cloud, Microsoft Entra, Atlassian, Slack, Telegram, Zalo, Meta và checklist trước buổi thi.
+- [Life-inbox-Huong-dan-su-dung-A4.pdf](./Life-inbox-Huong-dan-su-dung-A4.pdf) & [Life-inbox-Huong-dan-su-dung-A4.docx](./Life-inbox-Huong-dan-su-dung-A4.docx): Hướng dẫn sử dụng nhanh 1 trang A4 có mũi tên chú thích trực quan.
+- [CHANNEL_INTEGRATION.md](./CHANNEL_INTEGRATION.md): Chi tiết kiến trúc connector, lược đồ cơ sở dữ liệu, API routes và bảo mật.
+- [SETUP_GUIDELINE.md](./SETUP_GUIDELINE.md): Guideline cài đặt `.env.local` và kết nối từng kênh (an toàn, không chứa secret).
+- [ENV_SETUP.md](./ENV_SETUP.md): Chi tiết từng bước đăng ký ứng dụng OAuth trên Google Cloud, Microsoft Entra, Atlassian (Jira & Confluence), Slack và checklist vận hành.
+- [CHANGELOG.md](../CHANGELOG.md): Lịch sử thay đổi chi tiết theo từng đợt nâng cấp.

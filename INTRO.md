@@ -1,83 +1,67 @@
 # Life inbox — Trợ lý AI cá nhân hợp nhất mọi cuộc trò chuyện
 
 > **“Mọi tin nhắn. Một câu trả lời.”**  
-> Không gian làm việc tập trung giúp hợp nhất tin nhắn từ **Microsoft Teams, Zalo, Email (Gmail) và Messenger**, kết hợp **Life AI** để tóm tắt, tra cứu có trích dẫn nguồn và chuyển hóa hội thoại thành tác vụ có lịch trình rõ ràng.
+> Không gian làm việc tập trung giúp hợp nhất hộp thư từ **Gmail, Outlook, Slack, Jira Cloud, Confluence Cloud** (và Microsoft Teams tổ chức), kết hợp **Life AI (Gemini streaming)** để tóm tắt, tra cứu tài liệu có trích dẫn nguồn, tự trích xuất tác vụ và **soạn lịch làm việc 14 ngày**.
+>
+> - **Link sản phẩm trực tiếp (HTTPS):** https://lifeinbox.gdev.id.vn
+> - **Hướng dẫn sử dụng 1 trang A4:** [PDF](./docs/Life-inbox-Huong-dan-su-dung-A4.pdf) · [Word (.docx)](./docs/Life-inbox-Huong-dan-su-dung-A4.docx)
+> - **Tài liệu đầy đủ:** [docs/INTRODUCTION.md](./docs/INTRODUCTION.md)
 
 ---
 
 ## 1. Bài toán (Problem Statement)
 
-Trong công việc và đời sống hằng ngày, mỗi người dùng phải xử lý thông tin phân tán trên nhiều nền tảng khác nhau: **Microsoft Teams** cho công việc nội bộ, **Gmail** cho đối tác và thông báo quan trọng, **Zalo** cho đồng nghiệp/khách hàng, và **Messenger** cho trao đổi cá nhân.
+Trong công việc hằng ngày, thông tin bị phân tán trên quá nhiều nền tảng: **Gmail / Outlook** cho đối tác, **Slack / Microsoft Teams** cho trao đổi nội bộ, và **Jira / Confluence** cho đầu việc & tài liệu dự án.
 
 Sự phân mảnh này dẫn đến 4 vấn đề lớn:
-1. **Quá tải và mất tập trung (Context Switching):** Liên tục chuyển qua lại giữa 4–5 ứng dụng để kiểm tra tin nhắn mới làm đứt mạch làm việc.
-2. **Bỏ sót thông tin & lịch hẹn quan trọng:** Deadline, lịch họp hay yêu cầu gấp bị chôn vùi trong hàng chục cuộc hội thoại ở các kênh khác nhau.
-3. **Khó tra cứu lại ngữ cảnh:** Khi cần nhớ lại *“Ai đã hẹn mấy giờ?”* hay *“Tài liệu gửi ở đâu?”*, người dùng phải tự tìm thủ công trên từng ứng dụng.
-4. **Khoảng cách từ tin nhắn đến hành động:** Đọc tin nhắn xong dễ quên xử lý nếu không kịp ghi chú thành đầu việc, hoặc dễ bị **trùng lịch** giữa các hẹn đến từ những kênh khác nhau.
+1. **Đứt mạch tập trung (Context Switching):** Liên tục chuyển qua lại giữa nhiều ứng dụng chỉ để kiểm tra tin gấp.
+2. **Bỏ sót công việc & trùng lịch hẹn:** Deadline từ Jira, yêu cầu qua Email và lịch hẹn từ chat nằm rời rạc, dễ quên hoặc nhận trùng giờ.
+3. **Khó tra cứu lại ngữ cảnh & tài liệu:** Phải tìm thủ công từng kênh để biết *“Ai hẹn mấy giờ?”* hay *“Tài liệu quy trình nằm ở trang nào?”*.
+4. **Thiếu kiểm soát quyền riêng tư khi dùng AI:** Không thể chọn kênh nào được phép gửi nội dung cho AI đọc, đồng thời sợ công cụ tự động gửi tin nhắn ngoài ý muốn.
 
 ---
 
-## 2. Giải pháp (Solution)
+## 2. Giải pháp & Tính năng nổi bật
 
-**Life inbox** giải quyết bài toán trên bằng cách xây dựng một **trợ lý hộp thư cá nhân hợp nhất (Unified Inbox + AI Workspace)** theo nguyên tắc **lấy con người làm trung tâm (Human-in-the-loop)**:
+### 2.1. Kết nối OAuth 2.0 chỉ đọc — Một lần cấp quyền cho cả Jira & Confluence
+- Hỗ trợ OAuth 2.0 chính thức cho **Gmail**, **Outlook**, **Slack**, **Jira & Confluence Cloud** (dùng chung Atlassian OAuth 2.0 3LO, tự động xoay vòng refresh token đồng bộ giữa Jira ↔ Confluence) và **Microsoft Teams** (cho tài khoản tổ chức).
+- Mọi token đều được mã hóa **AES-256-GCM** gắn AAD; kết nối hoàn toàn **chỉ đọc (Read-only)**.
 
-- **Tập trung đa kênh vào một màn hình duy nhất:** Gom tin nhắn từ Teams, Gmail, Zalo, Messenger về một giao diện thống nhất, hỗ trợ lọc theo ứng dụng, trạng thái đọc/chưa đọc và tìm kiếm nhanh bằng phím tắt `Ctrl + K` / `Cmd + K`.
-- **Trợ lý Life AI đặt ngay cạnh hộp thư:** Hỏi đáp bằng tiếng Việt tự nhiên về toàn bộ hộp thư (tóm tắt ngày mới, hỏi giờ hẹn, tìm tin chưa đọc). Mọi câu trả lời đều **gắn thẻ trích dẫn nguồn** — bấm vào là tự động cuộn và làm nổi bật đúng tin nhắn gốc bên cạnh.
-- **Biến tin nhắn thành Tác vụ thông minh:** Tạo tác vụ trực tiếp từ tin nhắn kèm bằng chứng hội thoại gốc, phân loại *Hạn hoàn thành (Deadline)* hoặc *Lịch hẹn (Appointment)*, tự động phát hiện **trùng lịch** và cảnh báo **sắp đến hạn / quá hạn**.
-- **Bản nháp phản hồi có kiểm soát:** Gợi ý bản nháp trả lời ngay trong chi tiết tác vụ để người dùng xem lại, chỉnh sửa và duyệt trước khi hoàn thành — không tự ý gửi tin nhắn ngoài ý muốn.
+![Màn hình kết nối kênh](./docs/images/01-connect-channels.png)
 
----
+### 2.2. Hộp thư hợp nhất & Trợ lý Life AI (Gemini Streaming + Confluence CQL)
+- **3 bố cục hiển thị tự nhiên:** `email` (có **Soạn bản nháp trả lời AI**), `chat`, và `work-item` (Jira/Confluence).
+- **Quyền AI theo từng kênh:** Bật/tắt quyền đọc của Gemini/OpenAI cho từng ứng dụng ngay trên thanh hộp thư.
+- **Trích dẫn nguồn trực quan:** Câu trả lời Markdown của Life AI đi kèm thẻ **Tin nhắn liên quan** (bấm để tự cuộn & highlight đúng tin gốc) và thẻ **Tài liệu Confluence liên quan** (truy vấn CQL theo yêu cầu khi hỏi về tài liệu).
 
-## 3. Tính năng nổi bật (Key Features)
+![Hộp thư hợp nhất và Life AI](./docs/images/02-inbox-life-ai.png)
 
-### 3.1. Tóm tắt đầu ngày & Hộp thư hợp nhất (Unified Inbox)
-- Màn hình mở đầu hiển thị số lượng tin nhắn chưa đọc và nút **Mở tóm tắt** giúp nắm nhanh các tin ưu tiên từ tất cả các kênh.
-- Bộ lọc linh hoạt theo trạng thái (*Tất cả / Chưa đọc / Đã đọc*), theo từng ứng dụng, và thanh tìm kiếm tức thì.
-- Hiển thị chi tiết hội thoại phù hợp theo từng loại kênh (bố cục thư cho Email, bố cục hội thoại hai chiều cho Chat).
+### 2.3. Tác vụ thông minh, Trích xuất từ hộp thư & Soạn lịch AI 14 ngày
+- **Tạo tác vụ từ hộp thư:** Life AI tự quét các tin nhắn mới trong những kênh được cấp quyền AI để trích xuất công việc và lịch hẹn kèm thời lượng ước tính.
+- **Soạn lịch AI 14 ngày (`UTC+7`):** Chọn khung giờ làm việc hằng ngày (ví dụ `08:00–18:00`), AI ưu tiên thứ tự và xếp lịch vào các khoảng trống quanh lịch hẹn cố định.
+- **Phát hiện trùng lịch & Gợi ý Jira 1 chiều:** Tự cảnh báo **Trùng lịch** khi 2 lịch hẹn cách nhau `< 30 phút`, cảnh báo **Sắp đến hạn (≤ 24h) / Quá hạn**, gợi ý Deadline 1 chiều từ Jira và hỗ trợ duyệt **Bản nháp phản hồi** (Human-in-the-loop).
 
-### 3.2. Life AI — Trợ lý hỏi đáp có trích dẫn nguồn
-- Bố cục 2 cột song song trên desktop: bên trái là Hộp thư, bên phải là Life AI.
-- Hỗ trợ gợi ý câu hỏi nhanh (*“Tóm tắt hộp thư hôm nay”*, *“Linh hẹn mình lúc mấy giờ?”*, *“Có những tin nhắn nào chưa đọc?”*).
-- Lưu lịch sử tối đa 30 phiên trò chuyện theo từng tài khoản, dễ dàng tạo chat mới hoặc xem lại phiên cũ.
-- Khi có `OPENAI_API_KEY`, sử dụng OpenAI Responses API (`gpt-4.1-mini` mặc định) có ngữ cảnh 12 lượt hội thoại gần nhất; khi chạy demo không cần API key, tự động fallback sang bộ tra cứu từ khóa cục bộ.
+![Quản lý tác vụ và phát hiện trùng lịch](./docs/images/03-tasks-smart-schedule.png)
 
-### 3.3. Lên lịch thông minh, Phát hiện trùng lịch & Không gian Tác vụ (Smart Scheduling)
-- **Hai chế độ thời gian theo múi giờ Việt Nam (UTC+7):** *Lịch hẹn (Appointment)* và *Hạn hoàn thành (Deadline)*, chỉ tính cảnh báo khi đủ ngày-giờ-múi giờ (không tự bịa ngày từ giờ mơ hồ).
-- **Phát hiện trùng lịch xuyên kênh:** Tự động gắn nhãn **Trùng lịch** khi 2 lịch hẹn từ các ứng dụng khác nhau (ví dụ Messenger & Zalo) cách nhau dưới 30 phút, và cảnh báo **Sắp đến hạn (≤ 24h) / Quá hạn** cho Deadline.
-- **Lên lịch từ 3 nguồn:** Tạo trực tiếp từ tin nhắn (kèm bằng chứng hội thoại gốc), xác nhận gợi ý Deadline một chiều từ Jira `duedate`, hoặc thêm lịch thủ công qua form chọn ngày giờ.
-- **Ưu tiên thông minh & Bản nháp phản hồi:** Tự đẩy mục *Trùng lịch* và *Quá hạn/Sắp đến hạn* lên đầu danh sách kèm thanh tiến độ hoàn thành và khung duyệt bản nháp phản hồi.
-
-### 3.4. Nhịp tin nhắn & Kết nối đa kênh (Message Observatory & OAuth)
-- Trang **Thống kê** trực quan hóa tổng số tin nhắn đã đồng bộ, tỷ lệ phân bổ theo từng ứng dụng và số thư chưa đọc.
-- Hỗ trợ kết nối OAuth 2.0 (có PKCE & mã hóa token) với **Gmail** (`gmail.readonly`) và **Microsoft Teams** (`Chat.Read` qua Microsoft Graph), cùng màn hình hướng dẫn tích hợp cho **Zalo OA** và **Facebook Messenger**.
+![Soạn lịch AI 14 ngày](./docs/images/04-ai-schedule-planner.png)
 
 ---
 
-## 4. Kiến trúc & Công nghệ (Tech Stack)
+## 3. Công nghệ & Kiến trúc (Tech Stack)
 
 | Thành phần | Công nghệ sử dụng |
 |---|---|
-| **Frontend & Framework** | Next.js 16 (App Router), React 19, TypeScript |
-| **Giao diện & Biểu tượng** | Tailwind CSS, Lucide Icons, Font Be Vietnam Pro |
-| **Cơ sở dữ liệu & Phiên đăng nhập** | Node.js Built-in SQLite (`node:sqlite`), mật khẩu băm bằng `scrypt`, session cookie `HttpOnly` + giới hạn số lần đăng nhập sai |
-| **Tích hợp kênh (OAuth)** | OAuth 2.0 + PKCE cho Google (Gmail API) & Microsoft Entra (Graph API), token được mã hóa trước khi lưu vào SQLite |
-| **AI Assistant** | OpenAI Responses API (`/api/inbox-assistant`) + chế độ tra cứu demo cục bộ |
+| **Frontend & Framework** | Next.js 16 (App Router + Turbopack), React 19, TypeScript, Lucide Icons, `react-markdown`, `remark-gfm` |
+| **Cơ sở dữ liệu & Bảo mật** | Dual DB: `node:sqlite` (local / Railway Volume) & Turso `@libsql/client`; `scrypt`, AES-256-GCM + AAD, session cookie `HttpOnly` |
+| **Tích hợp OAuth 2.0** | Google Gmail API, Microsoft Graph (Outlook & Teams), Slack Web API, Atlassian OAuth 2.0 3LO (Jira Cloud & Confluence Cloud) |
+| **AI Engine** | Google Gemini API (NDJSON streaming, trích xuất tác vụ, soạn lịch 14 ngày, soạn nháp email) + OpenAI Responses API + bộ tra cứu cục bộ |
+| **Triển khai Production** | Docker (`node:22-slim`) trên Railway + Persistent Volume (`/app/.data`) + HTTPS custom domain `https://lifeinbox.gdev.id.vn` + GitHub Actions CI/CD |
 
 ---
 
-## 5. Luồng trải nghiệm người dùng (User Flow)
+## 4. Luồng sử dụng nhanh trong 4 bước
 
-1. **Đăng ký / Đăng nhập:** Tạo tài khoản nhanh tại `/register` hoặc đăng nhập tại `/login`.
-2. **Kết nối kênh (`/connect`):** Cấp quyền OAuth cho Gmail / Teams hoặc vào thẳng không gian làm việc với dữ liệu mẫu.
-3. **Đọc & Hỏi đáp:** Xem **Tóm tắt hôm nay**, lọc tin nhắn trong **Hộp thư hợp nhất**, hoặc hỏi trực tiếp **Life AI** và nhảy tới đúng tin nhắn nguồn.
-4. **Xử lý công việc:** Chuyển tin nhắn thành **Tác vụ**, kiểm tra cảnh báo trùng lịch/deadline, chỉnh sửa và duyệt bản nháp phản hồi.
-5. **Theo dõi tổng quan:** Kiểm tra phân bổ tin nhắn và trạng thái kết nối các kênh tại mục **Thống kê** và **Kênh**.
-
----
-
-## 6. Định hướng phát triển (Roadmap)
-
-- **Mở rộng kênh thời gian thực:** Hoàn thiện webhook & đồng bộ hai chiều cho Zalo Official Account, Facebook Messenger, Slack và Telegram.
-- **Hành động có kiểm soát (Actionable AI):** Cho phép gửi trực tiếp bản nháp phản hồi ra ứng dụng gốc sau khi người dùng xác nhận duyệt.
-- **Đồng bộ lịch tự động:** Kết nối Google Calendar / Outlook Calendar để tự động khóa lịch khi phát hiện lịch hẹn trong tin nhắn.
-- **Tối ưu bảo mật & đa thiết bị:** Xác minh email, khôi phục mật khẩu và đồng bộ trạng thái đọc/tác vụ tập trung trên server.
+1. **Đăng ký / Đăng nhập:** Truy cập https://lifeinbox.gdev.id.vn (`/register` hoặc `/login`).
+2. **Kết nối kênh (`/connect`):** Cấp quyền chỉ đọc cho Gmail, Outlook, Slack, Jira & Confluence Cloud.
+3. **Bật Quyền AI & Hỏi Life AI (`/`):** Mở **Quyền AI** chọn kênh cho phép, lọc tin đa kênh, nhấn `Ctrl + K` tìm nhanh hoặc hỏi Life AI (có trích dẫn nguồn & tra Confluence).
+4. **Quản lý Tác vụ & Soạn lịch (`Tác vụ`):** Bấm **Tạo tác vụ từ hộp thư**, xác nhận **Gợi ý từ Jira**, mở **Soạn lịch** xếp khung giờ làm việc 14 ngày tới và duyệt bản nháp phản hồi.
