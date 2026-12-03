@@ -1,6 +1,8 @@
 # Life inbox · Hackathon MoMo
 
-Life inbox là trợ lý cá nhân tập trung tin nhắn từ Gmail, Outlook, Microsoft Teams, Slack và Jira vào một không gian làm việc.
+Life inbox là trợ lý cá nhân tập trung tin nhắn và đầu việc từ Gmail, Outlook, Microsoft Teams, Slack, Jira Cloud và Confluence Cloud vào một không gian làm việc.
+
+- **Bản chạy trực tiếp (HTTPS):** https://lifeinbox.gdev.id.vn
 
 ## Chạy local
 
@@ -29,7 +31,7 @@ Tạo tài khoản Life inbox ở /register, rồi chọn từng provider trong 
 | Outlook | Nội dung email cá nhân, công ty hoặc trường học qua Mail.Read. | /api/oauth/outlook/callback |
 | Teams | Chat 1–1 và chat nhóm với tài khoản cơ quan hoặc trường học qua Chat.Read. | /api/oauth/teams/callback |
 | Slack | Tin nhắn trong các hội thoại mà người dùng được phép truy cập. HTTP localhost cần bật PKCE trong Slack App. | /api/oauth/slack/callback |
-| Jira | Issue và bình luận trong site Jira đã cấp quyền qua read:jira-work và read:jira-user. | /api/oauth/atlassian/callback |
+| Jira & Confluence | Issue, bình luận Jira và trang Confluence (mention 7 ngày + tra cứu CQL trong Life AI) qua `read:jira-work`, `read:jira-user`, `read:confluence-content.all`, `search:confluence`, `read:confluence-user`. | /api/oauth/atlassian/callback |
 
 Đặt origin và OAuth client theo [.env.example](./.env.example). Token do từng người cấp quyền được lưu ở .data/life-inbox.sqlite. Dùng LIFE_INBOX_DB để chỉ định một đường dẫn khác.
 

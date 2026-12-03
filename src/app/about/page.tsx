@@ -9,9 +9,9 @@ export default function AboutPage() {
     <EntryShell>
       <div className="entry-heading">
         <h1>Life Inbox</h1>
-        <p>Đọc email, tin nhắn và issue trong một hộp thư, rồi chuyển việc cần làm thành tác vụ và lịch làm việc.</p>
+        <p>Đọc email, tin nhắn, issue Jira và tài liệu Confluence trong một hộp thư, rồi chuyển việc cần làm thành tác vụ và lịch làm việc.</p>
       </div>
-      <p className="entry-switch">Bạn chọn từng nguồn và cấp quyền đọc bằng tài khoản của mình. Life Inbox dùng quyền Gmail chỉ đọc để đồng bộ, hiển thị và tìm kiếm thư.</p>
+      <p className="entry-switch">Bạn chọn từng nguồn và cấp quyền chỉ đọc bằng tài khoản của mình (Gmail, Outlook, Slack, Jira &amp; Confluence Cloud). Life Inbox không tự gửi tin nhắn và không ghi ngược về ứng dụng gốc.</p>
       <Link href="/register" className="primary-button entry-submit">Tạo tài khoản</Link>
       <p className="entry-switch"><Link href="/login">Đăng nhập</Link> · <Link href="/privacy">Chính sách quyền riêng tư</Link></p>
     </EntryShell>
